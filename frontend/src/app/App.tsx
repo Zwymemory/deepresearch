@@ -48,7 +48,7 @@ interface Toast { id: number; message: string; tone: "info" | "success" | "warni
 const MODE_LABELS: Record<ExecutionMode, string> = { workflow: "Durable Workflow", agent: "自主研究（候选）", legacy: "Single Agent 基线" };
 
 /** Live by default. Demo mode is explicit (`?demo`, or `?state=` deep links for review) and never touches the network. */
-function initialState(): { appMode: AppMode; view: View; run: RunState; inspect: number | null; compare: CompareState | null; disagreement?: number; openRecord?: boolean; openDiff?: boolean } {
+function initialState(): { appMode: AppMode; view: View; run: RunState; inspect: number | null; compare: CompareState | null; disagreement?: number; openRecord?: boolean; openDiff?: boolean; openWiki?: boolean } {
   const params = new URLSearchParams(window.location.search);
   const state = params.get("state");
   const demoMode = params.has("demo") || !!state;
@@ -66,6 +66,7 @@ function initialState(): { appMode: AppMode; view: View; run: RunState; inspect:
     case "compare": return { ...base, view: "compare", run: done(), compare: { a: 3, b: 2 } };
     case "compare-recorded": return { ...base, view: "disagreement", run: done(), disagreement: 0 };
     case "diff": return { ...base, view: "archive", run: emptyRun(), openDiff: true };
+    case "wiki": return { ...base, view: "archive", run: emptyRun(), openWiki: true };
     case "archive": return { ...base, view: "archive", run: emptyRun() };
     case "record": return { ...base, view: "archive", run: emptyRun(), openRecord: true };
     default: return { ...base, view: "entry", run: emptyRun() };
@@ -485,7 +486,7 @@ export function App() {
                       sourceDeleted: l.sourceDeleted || l.context.projectId === record.projectId } : l);
                     return true;
                   }} deletingKey={null} deleteError={null}
-                  onOpenRecent={() => setDialog("recent")} back={archiveBack} initialOpen={init.openRecord} initialDiff={init.openDiff} onContinue={continueProject}
+                  onOpenRecent={() => setDialog("recent")} back={archiveBack} initialOpen={init.openRecord} initialDiff={init.openDiff} initialWiki={init.openWiki} onContinue={continueProject}
                   onCorrect={async (record, note) => {
                     // Preview only: annotate the synthetic record in this page; a loaded copy becomes stale.
                     const key = recordKey(record.projectId, record.sourceRunId);

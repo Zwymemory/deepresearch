@@ -123,9 +123,13 @@ class EvidenceViewHttpIT {
                 type.equals("Evidence") ? record.path("receipt_id").asText() : null, canonical(record), sha(badHash ? "incorrect" : canonical(record)));
     }
     Fixture fixture(Run r, List<String> relations, String url, String corruption, boolean pending) {
+        return fixture(r, relations, url, corruption, pending, "evidence-");
+    }
+    Fixture fixture(Run r, List<String> relations, String url, String corruption, boolean pending, String evidencePrefix) {
         var originals = new ArrayList<JsonNode>(); var proposals = new ArrayList<JsonNode>(); var metadata = new HashMap<String, JsonNode>();
         for (int i = 0; i < relations.size(); i++) {
             var e = evidence(r, i, url);
+            ((ObjectNode) e).put("evidence_id", evidencePrefix + i);
             if (corruption.equals("version")) ((ObjectNode) e.path("applicability")).set("version", known("3.0"));
             if (corruption.equals("oversized-condition")) ((ObjectNode) e.path("applicability")).set("conditions", JSON.valueToTree(List.of("😀".repeat(1001))));
             if (corruption.equals("large-quote")) {
@@ -145,7 +149,7 @@ class EvidenceViewHttpIT {
         // previously checked direction without resolving whether it applies to the question.
         if (corruption.equals("retained") || corruption.equals("adopted-overlap")) {
             var decision = (ObjectNode) outcome.at("/records/1");
-            decision.putArray("unresolved_evidence_ids").add("evidence-0");
+            decision.putArray("unresolved_evidence_ids").add(evidencePrefix + 0);
             if (corruption.equals("retained")) {
                 ((ObjectNode) outcome.at("/records/0")).put("decision_status", "insufficient");
                 decision.put("decision_status", "insufficient").putArray("adopted_evidence_ids");
@@ -154,7 +158,7 @@ class EvidenceViewHttpIT {
         if (corruption.equals("unresolved-on-resolved")) {
             var decision = (ObjectNode) outcome.at("/records/1");
             decision.putArray("dismissed_evidence");
-            decision.putArray("unresolved_evidence_ids").add("evidence-1");
+            decision.putArray("unresolved_evidence_ids").add(evidencePrefix + 1);
         }
         if (corruption.equals("quote")) {
             var link = (ObjectNode) outcome.path("records").get(0).path("evidence_links").get(0); ((ObjectNode) link.path("quote")).put("sha256", sha("bad-quote"));
@@ -431,14 +435,18 @@ class EvidenceViewHttpIT {
         var reply = get(r); assertThat(reply.body.path("availability").asText()).isEqualTo("RECORDED_INCOMPLETE");
         assertThat(reply.body.path("blockedAttempts")).hasSize(1); assertThat(reply.body.path("disagreements")).isEmpty(); assertThat(reply.raw).doesNotContain("SECRET_CANDIDATE");
     }
-    @Test void terminalReadIsStableAndPublicationMembershipRequiresExactSealWithoutReturningAnswer() throws Exception {
-        var r = run(); var f = fixture(r, List.of("supports"));
+    void seal(Fixture f, String status) {
+        var r = f.run;
         var items = List.of(object("claim", f.outcome.path("records").get(0), "decision", f.outcome.path("records").get(1)));
-        var result = object("run_id", r.id, "approved", true, "answer_sha256", sha("UNPUBLISHED_PROSE_SECRET"), "answer", "UNPUBLISHED_PROSE_SECRET", "terminal_status", "SUCCEEDED", "claims", items, "citations", List.of("source-0"));
-        var proof = object("run_id", r.id, "terminal_status", "SUCCEEDED", "approved", true, "answer_sha256", sha("UNPUBLISHED_PROSE_SECRET"), "claims", items);
+        var result = object("run_id", r.id, "approved", true, "answer_sha256", sha("UNPUBLISHED_PROSE_SECRET"), "answer", "UNPUBLISHED_PROSE_SECRET", "terminal_status", status, "claims", items, "citations", List.of("source-0"));
+        var proof = object("run_id", r.id, "terminal_status", status, "approved", true, "answer_sha256", sha("UNPUBLISHED_PROSE_SECRET"), "claims", items);
         db.update("INSERT INTO agent_research_publication(run_id,call_id,request_hash,status,answer_hash,citations,result,proof,completed_at) VALUES (?,'publish-fixture',?,'COMPLETED',?,?::jsonb,?::jsonb,?::jsonb,now())",
                 r.id, sha("fixture"), sha("UNPUBLISHED_PROSE_SECRET"), canonical(result.path("citations")), canonical(result), canonical(proof));
-        db.update("UPDATE agent_workflow_run SET status='SUCCEEDED',stage='SUCCEEDED',claim_token=NULL,lease_until=NULL,final_response=?::jsonb WHERE run_id=?", canonical(result), r.id);
+        db.update("UPDATE agent_workflow_run SET status=?,stage=?,claim_token=NULL,lease_until=NULL,final_response=?::jsonb WHERE run_id=?", status, status, canonical(result), r.id);
+    }
+    @Test void terminalReadIsStableAndPublicationMembershipRequiresExactSealWithoutReturningAnswer() throws Exception {
+        var r = run();
+        seal(fixture(r, List.of("supports")), "SUCCEEDED");
         var before = databaseState(r); var first = get(r); var second = get(r);
         assertThat(first.status).withFailMessage(first.raw).isEqualTo(200); assertThat(second.raw).isEqualTo(first.raw);
         assertThat(first.body.path("publicationState").asText()).isEqualTo("FINALIZED_REPORT");
@@ -486,6 +494,133 @@ class EvidenceViewHttpIT {
         assertThat(reply.body.path("publicationState").asText()).isEqualTo("FINALIZED_REPORT");
         assertThat(reply.body.path("claims")).isEmpty(); assertThat(reply.raw).doesNotContain("PRIVATE_EMPTY_REPORT");
     }
+    String wiki(Run first, Run second) {
+        return "/api/research/projects/" + first.project + "/wiki?runId=" + first.id + "&runId=" + second.id;
+    }
+
+    @Test void wikiUsesOnlySealedHistoricalReferencesAndLeavesBothRunsUntouched() throws Exception {
+        var a = run();
+        var b = run(a.tenant, a.owner, a.session, true);
+        seal(fixture(a, List.of("supports", "insufficient"), "https://example.org/source", "", false), "SUCCEEDED");
+        seal(fixture(b, List.of("refutes"), "https://example.org/hidden?token=PRIVATE_TOKEN", "retained", false,
+                "second-evidence-"), "INSUFFICIENT_EVIDENCE");
+        var beforeA = databaseState(a);
+        var beforeB = databaseState(b);
+        clearInvocations(ragflow, vectorStore);
+        var reply = http("GET", wiki(a, b), token(a), null);
+        assertThat(reply.status).withFailMessage(reply.raw).isEqualTo(200);
+        assertThat(reply.cache).contains("no-store");
+        assertThat(reply.body.path("schemaVersion").asText()).isEqualTo("project-evidence-wiki/1");
+        assertThat(reply.body.path("projectId").asText()).isEqualTo(a.project);
+        assertThat(reply.body.path("runIds")).isEqualTo(JSON.valueToTree(List.of(a.id, b.id)));
+        assertThat(reply.body.path("trustedAsEvidence").asBoolean(true)).isFalse();
+        assertThat(reply.body.path("limitations").toString()).contains("NOT_CURRENT_FACTS", "NO_SOURCE_REFRESH");
+        assertThat(reply.body.path("pages")).hasSize(1);
+        var page = reply.body.at("/pages/0");
+        assertThat(page.path("pageId").asText()).matches("[a-f0-9]{64}");
+        assertThat(page.path("ambiguous").asBoolean(true)).isFalse();
+        assertThat(page.path("occurrences")).hasSize(2);
+        var first = page.at("/occurrences/0");
+        var second = page.at("/occurrences/1");
+        assertThat(first.path("claimId").asText()).isEqualTo("claim-" + a.id);
+        assertThat(first.path("decisionStatus").asText()).isEqualTo("supported");
+        assertThat(first.at("/references/0/disposition").asText()).isEqualTo("adopted");
+        assertThat(first.at("/references/1/disposition").asText()).isEqualTo("dismissed");
+        assertThat(first.at("/references/0/url").asText()).isEqualTo("https://example.org/source");
+        assertThat(second.path("runId").asText()).isEqualTo(b.id);
+        assertThat(second.path("decisionStatus").asText()).isEqualTo("insufficient");
+        assertThat(second.at("/references/0/disposition").asText()).isEqualTo("unresolved");
+        assertThat(second.at("/references/0/relation").asText()).isEqualTo("refutes");
+        assertThat(second.at("/references/0/evidenceId").asText()).isEqualTo("second-evidence-0");
+        assertThat(second.at("/references/0/url").isNull()).isTrue();
+        assertThat(second.at("/references/0/quote/sha256").asText()).isEqualTo(sha("Source 0 states the API limit."));
+        assertThat(second.at("/references/0/snapshotSha256").asText()).matches("[a-f0-9]{64}");
+        assertThat(reply.body.path("sources")).hasSize(2);
+        var source = reply.body.at("/sources/0");
+        assertThat(source.path("kind").asText()).isEqualTo("web");
+        assertThat(source.path("url").isNull()).isTrue();
+        assertThat(source.path("sourceKey")).isEqualTo(first.at("/references/0/sourceKey")).isEqualTo(second.at("/references/0/sourceKey"));
+        assertThat(source.path("pageIds")).hasSize(1);
+        assertThat(source.at("/pageIds/0")).isEqualTo(page.path("pageId"));
+        assertThat(reply.raw).doesNotContain("SECRET", "PRIVATE_", "source-0", "locator", "claim_token", "prompt", "tenant-view", a.owner);
+        assertThat(http("GET", wiki(a, b), token(a), null).raw).isEqualTo(reply.raw);
+        assertThat(databaseState(a)).isEqualTo(beforeA);
+        assertThat(databaseState(b)).isEqualTo(beforeB);
+        verifyNoInteractions(ragflow, vectorStore);
+    }
+
+    @Test void wikiAcceptsEightRunsInSelectionOrderWithoutChoosingALatestVerdict() throws Exception {
+        var first = run();
+        var ids = new ArrayList<String>();
+        for (int i = 0; i < 8; i++) {
+            var current = i == 0 ? first : run(first.tenant, first.owner, first.session, true);
+            seal(fixture(current, List.of(i % 2 == 0 ? "supports" : "refutes"), null, "", false, "round-" + i + "-"),
+                    "SUCCEEDED");
+            ids.add(current.id);
+        }
+        Collections.reverse(ids);
+        var path = "/api/research/projects/" + first.project + "/wiki?runId=" + String.join("&runId=", ids);
+        var reply = http("GET", path, token(first), null);
+        assertThat(reply.status).withFailMessage(reply.raw).isEqualTo(200);
+        assertThat(reply.body.path("runIds")).isEqualTo(JSON.valueToTree(ids));
+        assertThat(reply.body.path("sources")).hasSize(1);
+        assertThat(reply.body.path("pages")).hasSize(1);
+        var page = reply.body.at("/pages/0");
+        assertThat(page.has("decisionStatus")).isFalse();
+        assertThat(page.path("occurrences")).hasSize(8);
+        for (int i = 0; i < 8; i++) {
+            var occurrence = page.path("occurrences").get(i);
+            assertThat(occurrence.path("runId").asText()).isEqualTo(ids.get(i));
+            assertThat(occurrence.path("decisionStatus").asText()).isEqualTo(i % 2 == 0 ? "refuted" : "supported");
+        }
+    }
+
+    @Test void wikiRequiresRepeatedDistinctRunIdsAndNeverTrustsClientScope() throws Exception {
+        var a = run();
+        var b = run(a.tenant, a.owner, a.session, true);
+        var otherProject = run(a.tenant, a.owner, null, true);
+        var foreign = run();
+        String endpoint = "/api/research/projects/" + a.project + "/wiki";
+        assertThat(http("GET", wiki(a, b), null, null).status).isEqualTo(401);
+        assertThat(http("GET", wiki(a, b), "Bearer " + services.issueServiceToken("fixture", 60).token(), null).status).isEqualTo(401);
+        for (var selection : List.of("", "?runId=a", "?runId=a&runId=", "?runId=a,b", "?runId=a&runId=a",
+                "?runId=a&runId=b&runId=c&runId=d&runId=e&runId=f&runId=g&runId=h&runId=i")) {
+            var reply = http("GET", endpoint + selection, token(a), null);
+            assertThat(reply.status).withFailMessage(reply.raw).isEqualTo(400);
+            assertThat(reply.body).isEqualTo(object("errorCode", "WIKI_RUN_SELECTION_INVALID"));
+        }
+        // An incomplete first run cannot reveal its state when another selection is not owned.
+        for (var path : List.of(wiki(a, otherProject), wiki(a, foreign), wiki(a, b).replace(a.project, otherProject.project),
+                wiki(a, b).replace(b.id, "missing"), wiki(a, b) + "&runId=" + foreign.id + "&ownerId=" + foreign.owner)) {
+            var reply = http("GET", path, token(a), null);
+            assertThat(reply.status).withFailMessage(reply.raw).isEqualTo(404);
+            assertThat(reply.body).isEqualTo(object("errorCode", "WIKI_NOT_FOUND"));
+            assertThat(reply.cache).contains("no-store");
+        }
+        for (var auth : List.of(token("other-tenant", a.owner), token(a.tenant, "other-owner"))) {
+            var reply = http("GET", wiki(a, b) + "&tenantId=" + a.tenant + "&ownerId=" + a.owner, auth, null);
+            assertThat(reply.status).isEqualTo(404);
+            assertThat(reply.body).isEqualTo(object("errorCode", "WIKI_NOT_FOUND"));
+        }
+    }
+
+    @Test void wikiRejectsUnsealedOrTamperedSelectionsWithoutAnyPartialReport() throws Exception {
+        var a = run();
+        var b = run(a.tenant, a.owner, a.session, true);
+        seal(fixture(a, List.of("supports")), "SUCCEEDED");
+        fixture(b, List.of("refutes"), null, "", false, "other-evidence-");
+        var unpublished = http("GET", wiki(a, b), token(a), null);
+        assertThat(unpublished.status).isEqualTo(409);
+        assertThat(unpublished.body).isEqualTo(object("errorCode", "WIKI_EVIDENCE_UNAVAILABLE"));
+        db.update("UPDATE agent_workflow_run SET status='SUCCEEDED',final_response=?::jsonb WHERE run_id=?",
+                canonical(object("answer", "SECRET_UNSEALED", "claims", List.of())), b.id);
+        var invalid = http("GET", wiki(a, b), token(a), null);
+        assertThat(invalid.status).isEqualTo(409);
+        assertThat(invalid.body).isEqualTo(object("errorCode", "EVIDENCE_VIEW_INTEGRITY_INVALID"));
+        assertThat(invalid.cache).contains("no-store");
+        verifyNoInteractions(ragflow, vectorStore);
+    }
+
     Map<String, Object> databaseState(Run r) {
         return db.queryForMap("""
             SELECT status,version,updated_at,final_response::text,

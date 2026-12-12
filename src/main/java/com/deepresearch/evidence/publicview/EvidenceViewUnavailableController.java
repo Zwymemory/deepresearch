@@ -18,7 +18,7 @@ public class EvidenceViewUnavailableController {
     private final UserContextService users;
     public EvidenceViewUnavailableController(UserContextService users) { this.users = users; }
 
-    @GetMapping("/api/research/workflows/{runId}/evidence")
+    @GetMapping({"/api/research/workflows/{runId}/evidence", "/api/research/projects/{projectId}/wiki"})
     public ResponseEntity<Map<String, String>> unavailable() {
         users.currentPrincipalRequired();
         return ResponseEntity.status(503).cacheControl(CacheControl.noStore())

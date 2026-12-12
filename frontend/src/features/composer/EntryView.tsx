@@ -259,6 +259,14 @@ export function EntryView({ appMode, onStart, onExample, onOpenArchive, onOpenRe
       <aside className="entry-side" aria-label="已有的研究">
         <FolioStack />
         <div className="entry-paths">
+          <a className="path-card" href="?state=wiki" target="_blank" rel="noopener noreferrer">
+            <Icon name="archive" />
+            <span className="path-body">
+              <strong>项目证据 Wiki · 离线示例</strong>
+              <span>看三轮判定如何演变，反查一份手册影响了哪些结论。</span>
+            </span>
+            <Icon name="arrowUpRight" size={16} />
+          </a>
           <a className="path-card" href="?state=diff" target="_blank" rel="noopener noreferrer">
             <Icon name="compare" />
             <span className="path-body">

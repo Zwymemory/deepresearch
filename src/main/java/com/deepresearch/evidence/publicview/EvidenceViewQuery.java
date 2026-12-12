@@ -2,7 +2,9 @@ package com.deepresearch.evidence.publicview;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
+import com.deepresearch.security.AuthPrincipal;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,15 @@ public class EvidenceViewQuery {
         return db.query("SELECT project_id FROM agent_research_run WHERE run_id=? AND tenant_id=? AND owner_id=?",
                 (rs, n) -> new Scope(tenant, owner, rs.getString(1), run), run, tenant, owner)
                 .stream().findFirst().orElse(null);
+    }
+    // Check the entire selection before inspecting the state or integrity of any individual report.
+    boolean ownsRuns(String project, List<String> runs, AuthPrincipal principal) {
+        return new NamedParameterJdbcTemplate(db).queryForObject("""
+                SELECT count(*) FROM agent_research_run a JOIN agent_workflow_run w USING (run_id)
+                WHERE a.tenant_id=:tenant AND a.owner_id=:owner AND w.user_id=:user
+                  AND a.project_id=:project AND a.run_id IN (:runs)
+                """, Map.of("tenant", principal.tenantId(), "owner", principal.userId(),
+                        "user", principal.storageUserId(), "project", project, "runs", runs), Integer.class) == runs.size();
     }
     List<Map<String, Object>> records(Scope s) {
         return rows(s, """

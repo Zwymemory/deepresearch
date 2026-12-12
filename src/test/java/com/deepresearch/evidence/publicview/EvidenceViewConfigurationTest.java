@@ -14,20 +14,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EvidenceViewConfigurationTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(EvidenceViewController.class, EvidenceViewService.class, EvidenceViewQuery.class,
-                    EvidenceViewUnavailableController.class, UserContextService.class);
+                    ProjectWikiController.class, ProjectWikiService.class, EvidenceViewUnavailableController.class, UserContextService.class);
 
     @Test void readerIsAbsentByDefaultWithoutAnyDatabaseOrWorkflowBeans() {
         runner.run(context -> {
             assertThat(context).hasNotFailed().hasSingleBean(EvidenceViewUnavailableController.class).doesNotHaveBean(EvidenceViewController.class)
+                    .doesNotHaveBean(ProjectWikiController.class).doesNotHaveBean(ProjectWikiService.class)
                     .doesNotHaveBean(EvidenceViewService.class).doesNotHaveBean(EvidenceViewQuery.class)
                     .doesNotHaveBean(JdbcTemplate.class).doesNotHaveBean(PlatformTransactionManager.class);
         });
     }
 
     @ParameterizedTest @CsvSource({"false,false", "false,true", "true,false"})
-    void eitherDisabledFlagRemovesAllThreeComponentsWithoutCreatingDependencies(boolean workflow, boolean evidence) {
+    void eitherDisabledFlagRemovesReadersWithoutCreatingDependencies(boolean workflow, boolean evidence) {
         runner.withPropertyValues("deepresearch.workflow.enabled=" + workflow, "deepresearch.agent.evidence.enabled=" + evidence)
                 .run(context -> assertThat(context).hasNotFailed().hasSingleBean(EvidenceViewUnavailableController.class).doesNotHaveBean(EvidenceViewController.class)
+                        .doesNotHaveBean(ProjectWikiController.class).doesNotHaveBean(ProjectWikiService.class)
                         .doesNotHaveBean(EvidenceViewService.class).doesNotHaveBean(EvidenceViewQuery.class)
                         .doesNotHaveBean(PlatformTransactionManager.class).doesNotHaveBean(JdbcTemplate.class));
     }

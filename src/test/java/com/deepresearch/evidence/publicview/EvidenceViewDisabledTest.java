@@ -39,13 +39,14 @@ class EvidenceViewDisabledTest {
         assertThat(context.getBeansOfType(EvidenceViewController.class)).isEmpty();
         assertThat(context.getBeansOfType(EvidenceViewUnavailableController.class)).hasSize(1);
         clearInvocations(db, vectors);
-        String path = "/api/research/workflows/run-disabled/evidence";
-        http.perform(get(path)).andExpect(status().isUnauthorized());
         String authorization = tokens.issue("tenant-disabled", "user-disabled", List.of("USER"), 60L).authorizationHeader();
-        http.perform(get(path).header("Authorization", authorization)).andExpect(status().isServiceUnavailable())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
-                        .json("{\"errorCode\":\"EVIDENCE_VIEW_DISABLED\"}"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"));
+        for (String path : List.of("/api/research/workflows/run-disabled/evidence", "/api/research/projects/p/wiki?runId=a&runId=b")) {
+            http.perform(get(path)).andExpect(status().isUnauthorized());
+            http.perform(get(path).header("Authorization", authorization)).andExpect(status().isServiceUnavailable())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                            .json("{\"errorCode\":\"EVIDENCE_VIEW_DISABLED\"}"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"));
+        }
         verifyNoInteractions(db, vectors);
     }
 }

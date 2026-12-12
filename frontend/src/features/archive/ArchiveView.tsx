@@ -13,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { recordKey, type ProgressSnapshot } from "../../domain/progressMemory";
 import type { LoadState } from "../../live/useNotebook";
 import { ResearchDiff } from "../diff/ResearchDiff";
+import { EvidenceWiki } from "../wiki/EvidenceWiki";
 import type { ApiContext } from "../../api/endpoints";
 import { Icon } from "../../ui/Icon";
 import { CorrectionNote, LoadedPanel, RecordActions, RecordSections, SaveFacts } from "./RecordParts";
@@ -21,6 +22,7 @@ import { shortId, statusLabel, statusTone } from "./recordText";
 export type ArchiveProps = ({ mode: "live"; live: { ctx: ApiContext; scope: string } } | { mode: "preview"; live?: never }) & {
   /** "live" shows only server data; "preview" is the explicitly selected synthetic demo. */
   initialDiff?: boolean;
+  initialWiki?: boolean;
   needsIdentity: boolean; onOpenIdentity: () => void;
   items: ProgressSnapshot[]; loading: boolean; error: string | null; candidateLimit: number | null; onRefresh: () => void;
   load: LoadState; onLoad: (projectId: string) => void; onClearLoaded: () => void;
@@ -55,6 +57,7 @@ export function ArchiveView(props: ArchiveProps) {
   const { mode, needsIdentity, items, loading, error, candidateLimit, load } = props;
   const reduce = useReducedMotion();
   const [diffOpen, setDiffOpen] = useState(!!props.initialDiff);
+  const [wikiOpen, setWikiOpen] = useState(!!props.initialWiki);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState<string | null>(null);
@@ -140,6 +143,13 @@ export function ArchiveView(props: ArchiveProps) {
   else if (!items.length) listState = <div className="archive-state"><p>{emptyText}</p><p className="note">在自主研究的报告中选择“保存研究进度”后，记录会出现在这里。</p></div>;
   else if (!shown.length) listState = <p className="archive-state note" role="status">没有符合筛选条件的记录。</p>;
 
+  if (wikiOpen && !needsIdentity && !loading && !error) {
+    return <EvidenceWiki items={items} live={props.live} preferred={currentRecord?.sourceRunId}
+      onClose={() => {
+        setWikiOpen(false);
+        window.requestAnimationFrame(() => document.getElementById("open-wiki")?.focus());
+      }} />;
+  }
   if (diffOpen && !needsIdentity && !loading && !error) {
     return <ResearchDiff items={items} live={props.live} preferred={currentRecord?.sourceRunId}
       onClose={() => {
@@ -161,6 +171,8 @@ export function ArchiveView(props: ArchiveProps) {
             <span className="note">与本机的“最近运行”分开。</span>
             <button type="button" id="open-diff" className="btn btn-primary btn-sm" disabled={needsIdentity || loading || !!error}
               onClick={() => setDiffOpen(true)}><Icon name="compare" size={16} />{mode === "preview" ? "两轮研究对比示例" : "对比两轮研究"}</button>
+            <button type="button" id="open-wiki" className="btn btn-outline btn-sm" disabled={needsIdentity || loading || !!error}
+              onClick={() => setWikiOpen(true)}><Icon name="book" />{mode === "preview" ? "项目证据 Wiki 示例" : "项目证据 Wiki"}</button>
             <button type="button" className="link-btn" onClick={props.onOpenRecent}>打开最近运行（本机）</button>
           </div>
         </header>
