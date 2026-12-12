@@ -21,7 +21,11 @@ export default defineConfig(({ mode }) => {
   return {
     base: "/app/",
     plugins: [react(), tailwindcss()],
-    build: { outDir: "dist", assetsDir: "assets", sourcemap: false },
+    build: {
+      outDir: "dist", assetsDir: "assets", sourcemap: false,
+      // Cache third-party code across changes to reports, evidence and examples.
+      rolldownOptions: { output: { codeSplitting: { groups: [{ name: "vendor", test: /node_modules/ }] } } },
+    },
     server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy },
     preview: { host: "127.0.0.1", port: 4173, strictPort: true, proxy },
     test: { environment: "node", include: ["src/**/*.test.ts"], exclude: [...configDefaults.exclude] },
