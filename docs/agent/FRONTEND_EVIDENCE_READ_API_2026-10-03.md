@@ -1,5 +1,7 @@
 # Public evidence read API — 2026-10-03
 
+**2026-12 extension.** Each projected claim now includes a project-scoped `comparisonKey` for [two-run review](../RESEARCH_DIFF.md). The digest covers subject, kind and normalized applicability within the owner and project. Compare exact claim text separately. A missing key disables comparison. Evidence kinds now also include `controlled_test`, a controlled observation which can represent a file read or a test receipt. An insufficient decision may retain unresolved evidence after a follow-up check. It does not confer publication approval or establish a disagreement.
+
 Baseline: `9b3a0fed79b3b19603b28d8e35ad63c3d35b0f1b`. This additive backend change uses existing tables (V17–V21); no migration, adjudication change, execution API change, or frontend change is required.
 
 ## Capability lifecycle

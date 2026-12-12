@@ -20,7 +20,11 @@ DEEPRESEARCH_API_PROXY=http://127.0.0.1:8090 npm run dev   # 预览模拟 API（
 DEEPRESEARCH_API_PROXY=http://127.0.0.1:8080 npm run dev   # 本机 Java 服务
 ```
 
-未设置代理时，真实模式会显示“API 未连接”。示例模式：`/app/?demo`；固定状态：`/app/?state=running|report|partial|cancelled|inspect|compare|compare-recorded`。
+未设置代理时，真实模式会显示“API 未连接”。示例模式：`/app/?demo`；固定状态：`/app/?state=running|report|partial|cancelled|inspect|compare|compare-recorded|diff`。
+
+## 对比两轮研究
+
+用 [合成示例](http://127.0.0.1:5173/app/?state=diff) 直接进入，或从「研究档案」选择同一项目的两轮研究。真实模式按身份分别读取两个 `evidence-view/1`，需要后端提供 `comparisonKey`。对比不会创建会话、修改判定或调用模型。匹配与异常处理见[对比指南](../docs/RESEARCH_DIFF.md)。
 
 ## 结构
 
@@ -30,7 +34,7 @@ DEEPRESEARCH_API_PROXY=http://127.0.0.1:8080 npm run dev   # 本机 Java 服务
 | `src/live/` | 真实控制器（TanStack Query 中的单一运行状态、事件流、取消、身份隔离） |
 | `src/domain/` | 契约类型、引用规范化、安全 Markdown、事件 reducer、失败说明 |
 | `src/demo/` | 确定性示例数据与本地回放（不引用 `src/api/`） |
-| `src/features/` | shell、composer、running、report、evidence |
-| `src/ui/`、`src/styles/` | 图标与 Airy/Mist 语义令牌 |
+| `src/features/` | shell、composer、running、report、evidence、archive、diff |
+| `src/ui/`、`src/styles/` | 图标与 Ivory/Smoked 语义令牌 |
 
 文档：[第 1 阶段](../docs/frontend/REACT_M1_2026-10-03.md) · [第 2 阶段](../docs/frontend/REACT_M2_2026-10-03.md) · [集成交接](../docs/frontend/M2_INTEGRATION_HANDOFF.md) · [研究可见性与研究笔记](../docs/frontend/R1_R2_2026-10-05.md) · [研究笔记接入](../docs/frontend/NOTEBOOK_INTEGRATION_2026-10-05.md)。
