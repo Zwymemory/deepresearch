@@ -196,9 +196,11 @@ public class EvidenceViewService {
                 require(!supports.isEmpty() && !refutes.isEmpty() && adopted.isEmpty());
                 for (var support : supports) for (var refute : refutes) require(!snapshotHashes.get(support).equals(snapshotHashes.get(refute)));
                 disagreements.add(new Disagreement(claimId, decision.identity.recordId(), checkId, supports, refutes));
-            } else require(unresolved.isEmpty());
-            if (Set.of("supported", "refuted").contains(status)) require(!adopted.isEmpty());
-            if (status.equals("insufficient")) require(adopted.isEmpty());
+            } else if (status.equals("insufficient")) {
+                // A follow-up can retain a prior direction while its applicability is unresolved.
+                // This is neither an adopted finding nor an opposing pair of observations.
+                require(adopted.isEmpty() && (supports.isEmpty() || refutes.isEmpty()));
+            } else require(!adopted.isEmpty() && unresolved.isEmpty());
             var check = checkMap.get(checkId); boolean current = ((Number) check.get("dispute_round")).intValue() == latest.get(string(check, "investigation"));
             var scope = applicability(node.path("applicability"));
             claims.add(new Claim(stored.identity, required(node, "text", 4000), required(node, "kind", 64), scope,
@@ -330,10 +332,15 @@ public class EvidenceViewService {
     static String comparisonKey(Scope owner, JsonNode claim, Applicability scope) {
         var subject = claim.path("applicability").path("subject");
         if (!subject.isTextual() || subject.asText().isBlank()) return null;
+        // Match the instant used by adjudication, retaining nanoseconds, and the condition
+        // set used by claimSpec. Keep the original display strings in the public view.
+        var validAt = scope.validAt();
+        if ("known".equals(validAt.status()))
+            validAt = new Tagged("known", java.time.OffsetDateTime.parse(validAt.value()).toInstant().toString());
         return sha(canonical(object("schema", "claim-scope/1", "tenant", owner.tenant(),
                 "owner", owner.owner(), "project", owner.project(), "kind", claim.path("kind").asText(),
-                "subject", subject.asText(), "version", scope.version(), "validAt", scope.validAt(),
-                "conditions", scope.conditions().stream().sorted().toList())));
+                "subject", subject.asText(), "version", scope.version(), "validAt", validAt,
+                "conditions", new TreeSet<>(scope.conditions()))));
     }
 
     private static String safeUrl(JsonNode source) {

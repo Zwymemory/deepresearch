@@ -141,6 +141,21 @@ class EvidenceViewHttpIT {
                 "evidence", originals, "investigation_id", sha(r.id), "dispute_round", 0, "parent_check_id", null, "prior_relations", List.of(), "prompt", "CHECK_PROMPT_SECRET");
         var response = object("claims", List.of(object("claim_id", "claim-" + r.id, "relations", proposals, "limitations", List.of("PRIVATE_MODEL_LIMITATION"))), "follow_up_actions", List.of());
         var outcome = JSON.valueToTree(new EvidenceAdjudicator().adjudicate(grant(r), request, response, "assessment-synthetic", metadata));
+        // Simulate persisted dispositions before computing all hashes. A follow-up may retain a
+        // previously checked direction without resolving whether it applies to the question.
+        if (corruption.equals("retained") || corruption.equals("adopted-overlap")) {
+            var decision = (ObjectNode) outcome.at("/records/1");
+            decision.putArray("unresolved_evidence_ids").add("evidence-0");
+            if (corruption.equals("retained")) {
+                ((ObjectNode) outcome.at("/records/0")).put("decision_status", "insufficient");
+                decision.put("decision_status", "insufficient").putArray("adopted_evidence_ids");
+            }
+        }
+        if (corruption.equals("unresolved-on-resolved")) {
+            var decision = (ObjectNode) outcome.at("/records/1");
+            decision.putArray("dismissed_evidence");
+            decision.putArray("unresolved_evidence_ids").add("evidence-1");
+        }
         if (corruption.equals("quote")) {
             var link = (ObjectNode) outcome.path("records").get(0).path("evidence_links").get(0); ((ObjectNode) link.path("quote")).put("sha256", sha("bad-quote"));
         }
@@ -317,7 +332,35 @@ class EvidenceViewHttpIT {
         assertThat(sparse.path("disagreements")).isEmpty();
         assertThat(sparse.path("decisions").get(0).path("gapCodes").toString()).contains("INSUFFICIENT_EVIDENCE");
     }
-    @ParameterizedTest @ValueSource(strings={"hash", "receipt", "source", "candidate", "request", "quote", "link", "result"})
+    @ParameterizedTest @ValueSource(strings={"supports", "refutes"})
+    void finalizedInsufficientCanRetainOneDirectionWithoutReportingAConflict(String relation) throws Exception {
+        var r = run(); var f = fixture(r, List.of(relation), null, "retained", false);
+        var items = List.of(object("claim", f.outcome.at("/records/0"), "decision", f.outcome.at("/records/1")));
+        var result = object("run_id", r.id, "approved", true, "answer", "PRIVATE_REPORT_PROSE",
+                "answer_sha256", sha("PRIVATE_REPORT_PROSE"), "terminal_status", "INSUFFICIENT_EVIDENCE",
+                "claims", items, "citations", List.of("source-0"));
+        db.update("INSERT INTO agent_research_publication(run_id,call_id,request_hash,status,answer_hash,citations,result,proof,completed_at) VALUES (?,'publish-retained',?,'COMPLETED',?,?::jsonb,?::jsonb,?::jsonb,now())",
+                r.id, sha("retained"), sha("PRIVATE_REPORT_PROSE"), canonical(result.path("citations")), canonical(result), canonical(result));
+        db.update("UPDATE agent_workflow_run SET status='INSUFFICIENT_EVIDENCE',final_response=?::jsonb WHERE run_id=?", canonical(result), r.id);
+        var reply = get(r);
+        assertThat(reply.status).withFailMessage(reply.raw).isEqualTo(200);
+        assertThat(reply.body.at("/claims/0/publicationState").asText()).isEqualTo("IN_FINALIZED_REPORT");
+        assertThat(reply.body.at("/claims/0/decisionStatus").asText()).isEqualTo("insufficient");
+        assertThat(reply.body.at("/claims/0/evidenceLinks/0/relation").asText()).isEqualTo(relation);
+        assertThat(reply.body.at("/claims/0/evidenceLinks/0/disposition").asText()).isEqualTo("unresolved");
+        assertThat(reply.body.at("/decisions/0/adoptedEvidenceIds")).isEmpty();
+        assertThat(reply.body.at("/decisions/0/unresolvedEvidenceIds/0").asText()).isEqualTo("evidence-0");
+        assertThat(reply.body.path("disagreements")).isEmpty();
+        assertThat(reply.raw).doesNotContain("PRIVATE_REPORT_PROSE", "PRIVATE_MODEL_RATIONALE");
+    }
+    @ParameterizedTest @ValueSource(strings={"supports", "refutes"})
+    void resolvedDecisionCannotMixAdoptedAndUnresolvedSources(String direction) throws Exception {
+        var r = run(); fixture(r, List.of(direction, "insufficient"), null, "unresolved-on-resolved", false);
+        var reply = get(r);
+        assertThat(reply.status).isEqualTo(409);
+        assertThat(reply.body).isEqualTo(object("errorCode", "EVIDENCE_VIEW_INTEGRITY_INVALID"));
+    }
+    @ParameterizedTest @ValueSource(strings={"hash", "receipt", "source", "candidate", "request", "quote", "link", "result", "adopted-overlap"})
     void corruptionFailsClosedWithoutLeakingRawRecords(String corruption) throws Exception {
         var r = run(); fixture(r, List.of("supports"), null, corruption, false); var reply = get(r);
         assertThat(reply.status).withFailMessage(reply.raw).isEqualTo(409);

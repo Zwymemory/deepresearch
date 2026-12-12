@@ -452,7 +452,9 @@ class DeepResearchApplicationIT {
                 """);
 
         String pending = "wf-dify-pending-it";
-        insertDifyRun(pending, "idem-dify-pending-it", OffsetDateTime.now().minusSeconds(1));
+        // The repository compares against the database clock, which can lag the host VM.
+        var expiredAt = jdbcTemplate.queryForObject("SELECT now() - interval '1 second'", OffsetDateTime.class);
+        insertDifyRun(pending, "idem-dify-pending-it", expiredAt);
         assertThat(workflowRepository.timeoutPendingDify()).contains(pending);
         assertThat(workflowRepository.find(pending).orElseThrow().status()).isEqualTo("TIMED_OUT");
         assertThat(jdbcTemplate.queryForObject(

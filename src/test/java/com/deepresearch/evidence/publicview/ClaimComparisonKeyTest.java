@@ -16,6 +16,15 @@ class ClaimComparisonKeyTest {
     private final Tagged version = new Tagged("known", "2");
     private final Applicability scope = new Applicability(version, unknown, List.of("A", "B"));
 
+    @Test void equivalentOffsetsAndDuplicateConditionsDoNotHideAMatchButDistinctInstantsStaySeparate() {
+        var claim = object("kind", "factual", "applicability", object("subject", "queue"));
+        var utc = new Applicability(version, new Tagged("known", "2026-01-01T00:00:00.123456780Z"), List.of("A", "B"));
+        var offset = new Applicability(version, new Tagged("known", "2026-01-01T08:00:00.12345678+08:00"), List.of("B", "A", "A"));
+        var later = new Applicability(version, new Tagged("known", "2026-01-01T00:00:00.123456781Z"), List.of("A", "B"));
+        assertThat(comparisonKey(a, claim, utc)).isEqualTo(comparisonKey(a, claim, offset))
+                .isNotEqualTo(comparisonKey(a, claim, later)).isNotEqualTo(comparisonKey(a, claim, scope));
+    }
+
     @Test void equalityIgnoresRoundMetadataAndConditionOrderButKeepsScopeAndOwnership() {
         var claim = object("kind", "fact", "applicability", object("subject", "queue"), "claim_id", "first");
         String key = comparisonKey(a, claim, scope);
