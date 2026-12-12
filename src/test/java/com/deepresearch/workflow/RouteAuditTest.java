@@ -71,7 +71,8 @@ class RouteAuditTest {
             String modelOnly = independent.at("/lora/label").asText();
             assertThat(Set.of("research","chat")).contains(modelOnly);
             String rule = action(router.decide(ConversationRouterTest.request(text,"rules")));
-            var choice = router.decide(ConversationRouterTest.request(text,"mlx"));
+            // This fixture documents the original policy that treated every rule as final.
+            var choice = original(router, ConversationRouterTest.request(text,"mlx"));
             String finalRoute = action(choice);
             var score = choice.score();
             if (score != null) {
@@ -93,6 +94,11 @@ class RouteAuditTest {
                 "hybrid",hybrid.metrics(), "modelOnly",allModel.metrics(), "rows",results);
         if (capture) Files.writeString(Path.of("target/intent-audit.json"),JSON.writerWithDefaultPrettyPrinter().writeValueAsString(report)+"\n");
         else assertThat(report).isEqualTo(stored);
+    }
+
+    static ConversationRouter.Decision original(ConversationRouter router, ConversationService.Request request) {
+        var first = ConversationRouter.initialRule(request);
+        return first != null ? first : router.decide(request);
     }
 
     static String action(ConversationRouter.Decision decision) {

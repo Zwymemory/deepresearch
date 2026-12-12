@@ -1,6 +1,7 @@
 package com.deepresearch.workflow;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.regex.Pattern;
@@ -24,20 +25,22 @@ final class ConversationRouter {
 
     enum Action { CONVERSE, HANDOFF, CLARIFY }
 
-    record Decision(Action action, String reason, String provider, IntentScorer.Score score) {
+    record Decision(Action action, String reason, String provider, IntentScorer.Score score, String reviewedRule) {
         boolean skipRecall() { return action != Action.CONVERSE; }
 
         JsonNode view() {
             return object("schemaVersion", "conversation-routing/1", "action", action.name(), "reason", reason,
-                    "provider", provider, "score", score);
+                    "provider", provider, "score", score, "reviewedRule", reviewedRule);
         }
     }
 
     private static Decision rule(Action action, String reason) {
-        return new Decision(action, reason, "rules", null);
+        return new Decision(action, reason, "rules", null, null);
     }
 
-    Decision decide(ConversationService.Request request) {
+    /** First pass, shared by the rules-only path and the optional classifier. */
+    @Nullable
+    static Decision initialRule(ConversationService.Request request) {
         String message = request.message().strip();
         if ("research".equals(request.mode())) return rule(Action.HANDOFF, "explicit_research");
         if (CONCEPT.matcher(message).find() && !ADDITIONAL_LOOKUP.matcher(message).find())
@@ -51,15 +54,32 @@ final class ConversationRouter {
         String provider = request.intentProvider();
         if (provider == null || "rules".equals(provider)) return rule(Action.CONVERSE, "conversation_rule");
         if (message.codePointCount(0, message.length()) > 512) return rule(Action.CONVERSE, "length_limit");
-        // Consent is per provider and per turn. Server changes cannot send a local-only request to Jev.
+        return null;
+    }
+
+    Decision decide(ConversationService.Request request) {
+        var first = initialRule(request);
+        String message = request.message().strip();
+        String provider = request.intentProvider();
+        String reviewed = null;
+        if (first != null) {
+            // A turn can mention history or restrict one action while requesting another.
+            // Explicit history selection, single-source restrictions without a new request,
+            // and all other first-pass decisions remain final.
+            if (!("history".equals(first.reason()) || "protected_text".equals(first.reason()))
+                    || request.recallSessionId() != null || provider == null || "rules".equals(provider)
+                    || message.codePointCount(0, message.length()) > 512 || !MixedLookup.needsReview(message)) return first;
+            reviewed = first.reason();
+        }
+        // The client still selects exactly one scorer for this turn. Never silently escalate.
         if (!provider.equals(scorer.provider())) return rule(Action.CLARIFY, "provider_mismatch");
-        var score = scorer.score(message);
+        var score = scorer.score(message); // Keep the full text, including the prohibited action.
         if (!"ok".equals(score.state()))
-            return new Decision(Action.CLARIFY, "scorer_unavailable", provider, score);
+            return new Decision(Action.CLARIFY, "scorer_unavailable", provider, score, reviewed);
         // Operating thresholds on a score, not calibrated likelihoods of success.
         double p = score.probability();
-        if (p >= 0.9) return new Decision(Action.HANDOFF, "additional_evidence", provider, score);
-        if (p <= 0.1) return new Decision(Action.CONVERSE, "existing_context", provider, score);
-        return new Decision(Action.CLARIFY, "uncertain", provider, score);
+        if (p >= 0.9) return new Decision(Action.HANDOFF, "additional_evidence", provider, score, reviewed);
+        if (p <= 0.1) return new Decision(Action.CONVERSE, "existing_context", provider, score, reviewed);
+        return new Decision(Action.CLARIFY, "uncertain", provider, score, reviewed);
     }
 }

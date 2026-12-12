@@ -30,6 +30,50 @@ class ConversationRouterTest {
         verifyNoInteractions(scorer);
     }
 
+    @ParameterizedTest @ValueSource(strings={
+            "不用找旧规定，去官网核对本月修订的条款。",
+            "帮我找出本月公布的收费表，不要直接付款。",
+            "上次说的是北区。这回请调取南区的记录。",
+            "不要查公开课平台，改查学习中心知识库。"})
+    void separateAffirmativeRequestMayReceiveOneFullMessageReview(String message) {
+        when(scorer.provider()).thenReturn("mlx");
+        when(scorer.score(message)).thenReturn(new IntentScorer.Score("ok",0.97,"local",null,null,1));
+        var decision = router.decide(request(message,"mlx"));
+        assertThat(decision.action()).isEqualTo(HANDOFF);
+        assertThat(decision.reviewedRule()).isEqualTo(message.startsWith("上次") ? "history" : "protected_text");
+        assertThat(decision.view().path("reviewedRule").asText()).isEqualTo(decision.reviewedRule());
+        assertThat(decision.view().toString()).doesNotContain(message);
+        verify(scorer).score(message);
+    }
+
+    @Test void protectedExamplesAndExplicitScopeNeverOptIntoScoring() {
+        String text = "上次说的是北区。这回调取南区的记录。";
+        for (String prompt : new String[]{"翻译“请查官网，核对今年的公告”。", "只解释「读取工单」是什么意思。",
+                "不要去官网核对今年公告，按我贴的内容整理。","上次请你核对官网，今天只回忆那段对话。",
+                "别去找更多职位了。只看上面这两份岗位说明。","请把‘调取记录’改写成一句话。",
+                "不要再查公告，核对我提供的文件即可。","翻译下面这段话：“请查最新公告",text + "长".repeat(513)})
+            assertThat(router.decide(request(prompt, "jev")).action()).isEqualTo(CONVERSE);
+        assertThat(router.decide(request(text,"rules")).action()).isEqualTo(CONVERSE);
+        assertThat(router.decide(request(text,null)).action()).isEqualTo(CONVERSE);
+        assertThat(router.decide(new ConversationService.Request(text,"auto",null,null,null,null,"conv-source","jev")).action())
+                .isEqualTo(CONVERSE);
+        verifyNoInteractions(scorer);
+    }
+
+    @Test void mixedRequestStillHonorsConsentAndCanBeDeclinedOrDeferred() {
+        String text = "上次谈过这个。这回请调取新记录。";
+        when(scorer.provider()).thenReturn("jev");
+        assertThat(router.decide(request(text, "mlx")).reason()).isEqualTo("provider_mismatch");
+        verify(scorer, never()).score(anyString());
+        when(scorer.score(text)).thenReturn(new IntentScorer.Score("ok",0.01,"jev",1,1,1),
+                new IntentScorer.Score("ok",0.48,"jev",1,1,1),
+                new IntentScorer.Score("timeout",null,null,null,null,10));
+        assertThat(router.decide(request(text,"jev")).action()).isEqualTo(CONVERSE);
+        assertThat(router.decide(request(text,"jev")).reason()).isEqualTo("uncertain");
+        assertThat(router.decide(request(text,"jev")).reason()).isEqualTo("scorer_unavailable");
+        verify(scorer, times(3)).score(text);
+    }
+
     @Test void aClientOptingIntoLocalScoringCanNeverTriggerTheHostedProvider() {
         when(scorer.provider()).thenReturn("jev");
         var decision = router.decide(request("比较两种做法", "mlx"));
