@@ -1,0 +1,6 @@
+# Apple Silicon only. The model and adapter live outside the checkout.
+mlx==0.32.4
+mlx-metal==0.32.4
+mlx-lm==0.32.0
+transformers==5.20.2
+numpy==2.5.5

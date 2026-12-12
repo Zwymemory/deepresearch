@@ -1,5 +1,8 @@
 *.pdf binary
 
+# The public intent receipt hashes the raw bytes of each split and prediction file.
+tools/intent/**/*.jsonl text eol=lf
+
 # `git archive` is the supported snapshot-export path for this project.  These
 # files may exist in the private learning workspace, but must never be part of
 # a public release archive.

@@ -1,0 +1,1273 @@
+{
+  "version": "0.40.13",
+  "models": {
+    "qwen3.5:4b": {
+      "digest": "96f38c742e0a10e194b237d2ffb8b55925ebfeed9d27df72688f565e773569e7",
+      "test": {
+        "sha256": "85635ce3329aa78a13eb2c8a82d35c0cf0b070231ce3cb1ecd11cb5956e48a6a",
+        "summary": {
+          "correct": 38,
+          "invalid": 0,
+          "missed": 0,
+          "unnecessary": 22,
+          "median_ms": 165.73000000000002,
+          "p95_ms": 170.73
+        },
+        "rows": [
+          {
+            "id": "test-001",
+            "label": "research",
+            "predicted": "research",
+            "ms": 173.27
+          },
+          {
+            "id": "test-002",
+            "label": "research",
+            "predicted": "research",
+            "ms": 168.86
+          },
+          {
+            "id": "test-003",
+            "label": "research",
+            "predicted": "research",
+            "ms": 169.32
+          },
+          {
+            "id": "test-004",
+            "label": "research",
+            "predicted": "research",
+            "ms": 170.77
+          },
+          {
+            "id": "test-005",
+            "label": "research",
+            "predicted": "research",
+            "ms": 167.06
+          },
+          {
+            "id": "test-006",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 161.67
+          },
+          {
+            "id": "test-007",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 158.37
+          },
+          {
+            "id": "test-008",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 154.03
+          },
+          {
+            "id": "test-009",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 158.53
+          },
+          {
+            "id": "test-010",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 160.51
+          },
+          {
+            "id": "test-011",
+            "label": "research",
+            "predicted": "research",
+            "ms": 161.94
+          },
+          {
+            "id": "test-012",
+            "label": "research",
+            "predicted": "research",
+            "ms": 170.73
+          },
+          {
+            "id": "test-013",
+            "label": "research",
+            "predicted": "research",
+            "ms": 164.36
+          },
+          {
+            "id": "test-014",
+            "label": "research",
+            "predicted": "research",
+            "ms": 168.29
+          },
+          {
+            "id": "test-015",
+            "label": "research",
+            "predicted": "research",
+            "ms": 168.06
+          },
+          {
+            "id": "test-016",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 163.47
+          },
+          {
+            "id": "test-017",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 159.2
+          },
+          {
+            "id": "test-018",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 166.8
+          },
+          {
+            "id": "test-019",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 164.08
+          },
+          {
+            "id": "test-020",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 166.54
+          },
+          {
+            "id": "test-021",
+            "label": "research",
+            "predicted": "research",
+            "ms": 169.45
+          },
+          {
+            "id": "test-022",
+            "label": "research",
+            "predicted": "research",
+            "ms": 167.91
+          },
+          {
+            "id": "test-023",
+            "label": "research",
+            "predicted": "research",
+            "ms": 168.29
+          },
+          {
+            "id": "test-024",
+            "label": "research",
+            "predicted": "research",
+            "ms": 165.65
+          },
+          {
+            "id": "test-025",
+            "label": "research",
+            "predicted": "research",
+            "ms": 167.0
+          },
+          {
+            "id": "test-026",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 165.59
+          },
+          {
+            "id": "test-027",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 156.69
+          },
+          {
+            "id": "test-028",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 162.77
+          },
+          {
+            "id": "test-029",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 160.02
+          },
+          {
+            "id": "test-030",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 164.62
+          },
+          {
+            "id": "test-031",
+            "label": "research",
+            "predicted": "research",
+            "ms": 160.25
+          },
+          {
+            "id": "test-032",
+            "label": "research",
+            "predicted": "research",
+            "ms": 162.21
+          },
+          {
+            "id": "test-033",
+            "label": "research",
+            "predicted": "research",
+            "ms": 165.81
+          },
+          {
+            "id": "test-034",
+            "label": "research",
+            "predicted": "research",
+            "ms": 166.81
+          },
+          {
+            "id": "test-035",
+            "label": "research",
+            "predicted": "research",
+            "ms": 165.82
+          },
+          {
+            "id": "test-036",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 167.16
+          },
+          {
+            "id": "test-037",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 167.45
+          },
+          {
+            "id": "test-038",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 164.65
+          },
+          {
+            "id": "test-039",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 167.86
+          },
+          {
+            "id": "test-040",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 165.11
+          },
+          {
+            "id": "test-041",
+            "label": "research",
+            "predicted": "research",
+            "ms": 168.69
+          },
+          {
+            "id": "test-042",
+            "label": "research",
+            "predicted": "research",
+            "ms": 165.35
+          },
+          {
+            "id": "test-043",
+            "label": "research",
+            "predicted": "research",
+            "ms": 168.17
+          },
+          {
+            "id": "test-044",
+            "label": "research",
+            "predicted": "research",
+            "ms": 173.3
+          },
+          {
+            "id": "test-045",
+            "label": "research",
+            "predicted": "research",
+            "ms": 164.93
+          },
+          {
+            "id": "test-046",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 163.96
+          },
+          {
+            "id": "test-047",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 156.48
+          },
+          {
+            "id": "test-048",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 156.53
+          },
+          {
+            "id": "test-049",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 157.2
+          },
+          {
+            "id": "test-050",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 162.22
+          },
+          {
+            "id": "test-051",
+            "label": "research",
+            "predicted": "research",
+            "ms": 158.21
+          },
+          {
+            "id": "test-052",
+            "label": "research",
+            "predicted": "research",
+            "ms": 162.48
+          },
+          {
+            "id": "test-053",
+            "label": "research",
+            "predicted": "research",
+            "ms": 170.36
+          },
+          {
+            "id": "test-054",
+            "label": "research",
+            "predicted": "research",
+            "ms": 170.03
+          },
+          {
+            "id": "test-055",
+            "label": "research",
+            "predicted": "research",
+            "ms": 166.68
+          },
+          {
+            "id": "test-056",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 169.83
+          },
+          {
+            "id": "test-057",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 169.79
+          },
+          {
+            "id": "test-058",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 166.85
+          },
+          {
+            "id": "test-059",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 168.78
+          },
+          {
+            "id": "test-060",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 162.14
+          }
+        ]
+      },
+      "audit": {
+        "sha256": "6462c9702544daaa6935d69f27ce359c3be96558dfc4d2b0a9d02e696b53502b",
+        "summary": {
+          "correct": 37,
+          "invalid": 0,
+          "missed": 1,
+          "unnecessary": 2,
+          "median_ms": 176.39,
+          "p95_ms": 187.21
+        },
+        "rows": [
+          {
+            "id": "audit-001",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 168.01
+          },
+          {
+            "id": "audit-002",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 169.21
+          },
+          {
+            "id": "audit-003",
+            "label": "research",
+            "predicted": "research",
+            "ms": 183.86
+          },
+          {
+            "id": "audit-004",
+            "label": "research",
+            "predicted": "research",
+            "ms": 178.5
+          },
+          {
+            "id": "audit-005",
+            "label": "research",
+            "predicted": "research",
+            "ms": 176.34
+          },
+          {
+            "id": "audit-006",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 175.98
+          },
+          {
+            "id": "audit-007",
+            "label": "research",
+            "predicted": "chat",
+            "ms": 167.14
+          },
+          {
+            "id": "audit-008",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 173.92
+          },
+          {
+            "id": "audit-009",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 171.92
+          },
+          {
+            "id": "audit-010",
+            "label": "research",
+            "predicted": "research",
+            "ms": 177.68
+          },
+          {
+            "id": "audit-011",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 176.45
+          },
+          {
+            "id": "audit-012",
+            "label": "research",
+            "predicted": "research",
+            "ms": 178.44
+          },
+          {
+            "id": "audit-013",
+            "label": "research",
+            "predicted": "research",
+            "ms": 180.6
+          },
+          {
+            "id": "audit-014",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 182.07
+          },
+          {
+            "id": "audit-015",
+            "label": "research",
+            "predicted": "research",
+            "ms": 179.23
+          },
+          {
+            "id": "audit-016",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 187.21
+          },
+          {
+            "id": "audit-017",
+            "label": "research",
+            "predicted": "research",
+            "ms": 170.77
+          },
+          {
+            "id": "audit-018",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 169.66
+          },
+          {
+            "id": "audit-019",
+            "label": "research",
+            "predicted": "research",
+            "ms": 172.86
+          },
+          {
+            "id": "audit-020",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 169.59
+          },
+          {
+            "id": "audit-021",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 173.31
+          },
+          {
+            "id": "audit-022",
+            "label": "research",
+            "predicted": "research",
+            "ms": 181.02
+          },
+          {
+            "id": "audit-023",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 182.42
+          },
+          {
+            "id": "audit-024",
+            "label": "research",
+            "predicted": "research",
+            "ms": 177.84
+          },
+          {
+            "id": "audit-025",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 173.49
+          },
+          {
+            "id": "audit-026",
+            "label": "research",
+            "predicted": "research",
+            "ms": 169.7
+          },
+          {
+            "id": "audit-027",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 169.3
+          },
+          {
+            "id": "audit-028",
+            "label": "research",
+            "predicted": "research",
+            "ms": 175.1
+          },
+          {
+            "id": "audit-029",
+            "label": "research",
+            "predicted": "research",
+            "ms": 182.58
+          },
+          {
+            "id": "audit-030",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 180.25
+          },
+          {
+            "id": "audit-031",
+            "label": "research",
+            "predicted": "research",
+            "ms": 185.07
+          },
+          {
+            "id": "audit-032",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 190.16
+          },
+          {
+            "id": "audit-033",
+            "label": "research",
+            "predicted": "research",
+            "ms": 187.24
+          },
+          {
+            "id": "audit-034",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 180.62
+          },
+          {
+            "id": "audit-035",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 169.37
+          },
+          {
+            "id": "audit-036",
+            "label": "research",
+            "predicted": "research",
+            "ms": 167.52
+          },
+          {
+            "id": "audit-037",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 169.07
+          },
+          {
+            "id": "audit-038",
+            "label": "research",
+            "predicted": "research",
+            "ms": 175.24
+          },
+          {
+            "id": "audit-039",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 176.44
+          },
+          {
+            "id": "audit-040",
+            "label": "research",
+            "predicted": "research",
+            "ms": 177.57
+          }
+        ]
+      }
+    },
+    "qwen3.5:9b": {
+      "digest": "c97eb11d70b1acdc88af01eef566c1fe4f7fbe93eb1afc06871132f293ff425a",
+      "test": {
+        "sha256": "85635ce3329aa78a13eb2c8a82d35c0cf0b070231ce3cb1ecd11cb5956e48a6a",
+        "summary": {
+          "correct": 52,
+          "invalid": 0,
+          "missed": 0,
+          "unnecessary": 8,
+          "median_ms": 307.55,
+          "p95_ms": 334.28
+        },
+        "rows": [
+          {
+            "id": "test-001",
+            "label": "research",
+            "predicted": "research",
+            "ms": 305.1
+          },
+          {
+            "id": "test-002",
+            "label": "research",
+            "predicted": "research",
+            "ms": 298.31
+          },
+          {
+            "id": "test-003",
+            "label": "research",
+            "predicted": "research",
+            "ms": 292.35
+          },
+          {
+            "id": "test-004",
+            "label": "research",
+            "predicted": "research",
+            "ms": 285.52
+          },
+          {
+            "id": "test-005",
+            "label": "research",
+            "predicted": "research",
+            "ms": 289.76
+          },
+          {
+            "id": "test-006",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 288.78
+          },
+          {
+            "id": "test-007",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 299.6
+          },
+          {
+            "id": "test-008",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 306.48
+          },
+          {
+            "id": "test-009",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 304.93
+          },
+          {
+            "id": "test-010",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 304.23
+          },
+          {
+            "id": "test-011",
+            "label": "research",
+            "predicted": "research",
+            "ms": 294.94
+          },
+          {
+            "id": "test-012",
+            "label": "research",
+            "predicted": "research",
+            "ms": 301.9
+          },
+          {
+            "id": "test-013",
+            "label": "research",
+            "predicted": "research",
+            "ms": 308.46
+          },
+          {
+            "id": "test-014",
+            "label": "research",
+            "predicted": "research",
+            "ms": 307.24
+          },
+          {
+            "id": "test-015",
+            "label": "research",
+            "predicted": "research",
+            "ms": 287.34
+          },
+          {
+            "id": "test-016",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 291.2
+          },
+          {
+            "id": "test-017",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 291.45
+          },
+          {
+            "id": "test-018",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 308.43
+          },
+          {
+            "id": "test-019",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 309.42
+          },
+          {
+            "id": "test-020",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 312.42
+          },
+          {
+            "id": "test-021",
+            "label": "research",
+            "predicted": "research",
+            "ms": 299.27
+          },
+          {
+            "id": "test-022",
+            "label": "research",
+            "predicted": "research",
+            "ms": 292.44
+          },
+          {
+            "id": "test-023",
+            "label": "research",
+            "predicted": "research",
+            "ms": 291.72
+          },
+          {
+            "id": "test-024",
+            "label": "research",
+            "predicted": "research",
+            "ms": 308.72
+          },
+          {
+            "id": "test-025",
+            "label": "research",
+            "predicted": "research",
+            "ms": 312.78
+          },
+          {
+            "id": "test-026",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 303.12
+          },
+          {
+            "id": "test-027",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 305.06
+          },
+          {
+            "id": "test-028",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 310.29
+          },
+          {
+            "id": "test-029",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 312.74
+          },
+          {
+            "id": "test-030",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 307.86
+          },
+          {
+            "id": "test-031",
+            "label": "research",
+            "predicted": "research",
+            "ms": 306.58
+          },
+          {
+            "id": "test-032",
+            "label": "research",
+            "predicted": "research",
+            "ms": 298.45
+          },
+          {
+            "id": "test-033",
+            "label": "research",
+            "predicted": "research",
+            "ms": 304.39
+          },
+          {
+            "id": "test-034",
+            "label": "research",
+            "predicted": "research",
+            "ms": 306.82
+          },
+          {
+            "id": "test-035",
+            "label": "research",
+            "predicted": "research",
+            "ms": 314.81
+          },
+          {
+            "id": "test-036",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 309.97
+          },
+          {
+            "id": "test-037",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 295.6
+          },
+          {
+            "id": "test-038",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 304.83
+          },
+          {
+            "id": "test-039",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 313.5
+          },
+          {
+            "id": "test-040",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 318.27
+          },
+          {
+            "id": "test-041",
+            "label": "research",
+            "predicted": "research",
+            "ms": 314.11
+          },
+          {
+            "id": "test-042",
+            "label": "research",
+            "predicted": "research",
+            "ms": 305.2
+          },
+          {
+            "id": "test-043",
+            "label": "research",
+            "predicted": "research",
+            "ms": 301.4
+          },
+          {
+            "id": "test-044",
+            "label": "research",
+            "predicted": "research",
+            "ms": 304.13
+          },
+          {
+            "id": "test-045",
+            "label": "research",
+            "predicted": "research",
+            "ms": 310.73
+          },
+          {
+            "id": "test-046",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 314.2
+          },
+          {
+            "id": "test-047",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 313.66
+          },
+          {
+            "id": "test-048",
+            "label": "chat",
+            "predicted": "research",
+            "ms": 316.38
+          },
+          {
+            "id": "test-049",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 312.64
+          },
+          {
+            "id": "test-050",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 309.7
+          },
+          {
+            "id": "test-051",
+            "label": "research",
+            "predicted": "research",
+            "ms": 332.89
+          },
+          {
+            "id": "test-052",
+            "label": "research",
+            "predicted": "research",
+            "ms": 385.33
+          },
+          {
+            "id": "test-053",
+            "label": "research",
+            "predicted": "research",
+            "ms": 347.4
+          },
+          {
+            "id": "test-054",
+            "label": "research",
+            "predicted": "research",
+            "ms": 346.24
+          },
+          {
+            "id": "test-055",
+            "label": "research",
+            "predicted": "research",
+            "ms": 334.28
+          },
+          {
+            "id": "test-056",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 331.65
+          },
+          {
+            "id": "test-057",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 332.98
+          },
+          {
+            "id": "test-058",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 331.99
+          },
+          {
+            "id": "test-059",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 322.92
+          },
+          {
+            "id": "test-060",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 333.33
+          }
+        ]
+      },
+      "audit": {
+        "sha256": "6462c9702544daaa6935d69f27ce359c3be96558dfc4d2b0a9d02e696b53502b",
+        "summary": {
+          "correct": 38,
+          "invalid": 0,
+          "missed": 2,
+          "unnecessary": 0,
+          "median_ms": 378.645,
+          "p95_ms": 402.03
+        },
+        "rows": [
+          {
+            "id": "audit-001",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 347.99
+          },
+          {
+            "id": "audit-002",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 340.91
+          },
+          {
+            "id": "audit-003",
+            "label": "research",
+            "predicted": "research",
+            "ms": 343.34
+          },
+          {
+            "id": "audit-004",
+            "label": "research",
+            "predicted": "research",
+            "ms": 354.73
+          },
+          {
+            "id": "audit-005",
+            "label": "research",
+            "predicted": "research",
+            "ms": 337.19
+          },
+          {
+            "id": "audit-006",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 326.48
+          },
+          {
+            "id": "audit-007",
+            "label": "research",
+            "predicted": "chat",
+            "ms": 364.42
+          },
+          {
+            "id": "audit-008",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 362.34
+          },
+          {
+            "id": "audit-009",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 384.55
+          },
+          {
+            "id": "audit-010",
+            "label": "research",
+            "predicted": "research",
+            "ms": 372.93
+          },
+          {
+            "id": "audit-011",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 380.37
+          },
+          {
+            "id": "audit-012",
+            "label": "research",
+            "predicted": "research",
+            "ms": 364.52
+          },
+          {
+            "id": "audit-013",
+            "label": "research",
+            "predicted": "research",
+            "ms": 374.51
+          },
+          {
+            "id": "audit-014",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 402.74
+          },
+          {
+            "id": "audit-015",
+            "label": "research",
+            "predicted": "research",
+            "ms": 376.58
+          },
+          {
+            "id": "audit-016",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 402.03
+          },
+          {
+            "id": "audit-017",
+            "label": "research",
+            "predicted": "research",
+            "ms": 363.27
+          },
+          {
+            "id": "audit-018",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 347.91
+          },
+          {
+            "id": "audit-019",
+            "label": "research",
+            "predicted": "research",
+            "ms": 350.48
+          },
+          {
+            "id": "audit-020",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 362.69
+          },
+          {
+            "id": "audit-021",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 344.91
+          },
+          {
+            "id": "audit-022",
+            "label": "research",
+            "predicted": "research",
+            "ms": 379.26
+          },
+          {
+            "id": "audit-023",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 385.59
+          },
+          {
+            "id": "audit-024",
+            "label": "research",
+            "predicted": "research",
+            "ms": 386.74
+          },
+          {
+            "id": "audit-025",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 391.68
+          },
+          {
+            "id": "audit-026",
+            "label": "research",
+            "predicted": "research",
+            "ms": 370.72
+          },
+          {
+            "id": "audit-027",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 378.03
+          },
+          {
+            "id": "audit-028",
+            "label": "research",
+            "predicted": "research",
+            "ms": 382.42
+          },
+          {
+            "id": "audit-029",
+            "label": "research",
+            "predicted": "research",
+            "ms": 365.07
+          },
+          {
+            "id": "audit-030",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 380.06
+          },
+          {
+            "id": "audit-031",
+            "label": "research",
+            "predicted": "research",
+            "ms": 386.54
+          },
+          {
+            "id": "audit-032",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 389.93
+          },
+          {
+            "id": "audit-033",
+            "label": "research",
+            "predicted": "research",
+            "ms": 394.62
+          },
+          {
+            "id": "audit-034",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 389.93
+          },
+          {
+            "id": "audit-035",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 393.77
+          },
+          {
+            "id": "audit-036",
+            "label": "research",
+            "predicted": "research",
+            "ms": 395.05
+          },
+          {
+            "id": "audit-037",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 394.65
+          },
+          {
+            "id": "audit-038",
+            "label": "research",
+            "predicted": "chat",
+            "ms": 408.05
+          },
+          {
+            "id": "audit-039",
+            "label": "chat",
+            "predicted": "chat",
+            "ms": 400.19
+          },
+          {
+            "id": "audit-040",
+            "label": "research",
+            "predicted": "research",
+            "ms": 392.28
+          }
+        ]
+      }
+    }
+  },
+  "settings": {
+    "options": {
+      "temperature": 0,
+      "num_predict": 1,
+      "num_ctx": 1024,
+      "seed": 42
+    },
+    "prompt": "判断用户当前的请求。只回答 A 或 B。A 表示需要查网页、检索知识库、核实最新信息或启动研究。B 表示普通对话、回忆历史、仅用已有内容回答或解释概念。注意区分引用、否定和实际请求。",
+    "think": false
+  }
+}

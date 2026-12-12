@@ -22,6 +22,16 @@ The training manifest generator mirrors these source and license fields in
 `reranker-service/training/manifest.py`. A generated manifest is evidence about the
 inputs used; it is not itself a legal clearance or permission to publish weights.
 
+## Optional intent experiments
+
+The [MLX training guide](tools/intent/mlx/README.md) identifies the pinned
+[Qwen3.5-4B conversion](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit/tree/32f3e8ecf65426fc3306969496342d504bfa13f3).
+The separate Ollama comparison uses locally installed Qwen3.5 4B and 9B
+models. The repository contains synthetic examples and local evaluation
+records. Base weights and trained adapters stay outside the repository.
+[TypeSafe Jev](https://api.typesafe.ai/docs) is an optional hosted classifier.
+Its credentials and raw responses are excluded from the published materials.
+
 ## Hosted providers and package dependencies
 
 DeepSeek-compatible chat endpoints, Zhipu embeddings, Tavily search, PostgreSQL,

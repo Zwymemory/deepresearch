@@ -1,0 +1,230 @@
+{
+  "predictions_sha256": "64c98f72c2e8d2fe6cf0c312450cc57a20fa4162652928e30e503877c63582db",
+  "peak_mlx_bytes": 3157042888,
+  "model": "mlx-community/Qwen3.5-4B-MLX-4bit",
+  "revision": "32f3e8ecf65426fc3306969496342d504bfa13f3",
+  "weights_sha256": "5fb9acd0246866381cf8c5c354c6db1019f6498eec4ccb4f5edcc71ffeacb2db",
+  "adapter_sha256": "57ea871d28497f97000a0c72a5c3235053b37f27267c04f833de8949a28ab652",
+  "python": "3.12.14",
+  "versions": {
+    "mlx": "0.32.4",
+    "mlx-lm": "0.32.0",
+    "mlx-metal": "0.32.4",
+    "transformers": "5.20.2",
+    "numpy": "2.5.5"
+  },
+  "data_sha256": {
+    "train": "f40c993a0187d88fe48909ac71b305cbb30addd0f3ce751bdfa440df3534f098",
+    "dev": "53696353b672f314270dd48b534d5e464a3b6bae0b6fef77ce3c716e3e37e8b1",
+    "test": "85635ce3329aa78a13eb2c8a82d35c0cf0b070231ce3cb1ecd11cb5956e48a6a"
+  },
+  "counts": {
+    "train": 160,
+    "dev": 40,
+    "test": 60
+  },
+  "prompt": "判断用户当前的请求。只回答 A 或 B。A 表示需要查网页、检索知识库、核实最新信息或启动研究。B 表示普通对话、回忆历史、仅用已有内容回答或解释概念。注意区分引用、否定和实际请求。",
+  "choices": {
+    "A": "research",
+    "B": "chat"
+  },
+  "matrix_order": "rows=truth, columns=prediction; research, chat",
+  "seed": 42,
+  "batch_size": 4,
+  "adam_learning_rate": 0.0002,
+  "clip_grad_norm": 1.0,
+  "adapter": {
+    "fine_tune_type": "lora",
+    "num_layers": 1,
+    "lora_parameters": {
+      "rank": 8,
+      "scale": 4.0,
+      "dropout": 0.0,
+      "keys": [
+        "self_attn.q_proj",
+        "self_attn.v_proj",
+        "self_attn.o_proj",
+        "mlp.down_proj"
+      ]
+    }
+  },
+  "selection": "minimum dev cross_entropy",
+  "trainable_parameters": 262144,
+  "selected_epoch": 6,
+  "epochs": [
+    {
+      "epoch": 1,
+      "train_loss": 0.503645,
+      "dev": {
+        "n": 40,
+        "accuracy": 0.9,
+        "research_precision": 0.833333,
+        "research_recall": 1.0,
+        "macro_f1": 0.89899,
+        "matrix": [
+          [
+            20,
+            0
+          ],
+          [
+            4,
+            16
+          ]
+        ],
+        "cross_entropy": 0.302467
+      }
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.339596,
+      "dev": {
+        "n": 40,
+        "accuracy": 0.975,
+        "research_precision": 0.952381,
+        "research_recall": 1.0,
+        "macro_f1": 0.974984,
+        "matrix": [
+          [
+            20,
+            0
+          ],
+          [
+            1,
+            19
+          ]
+        ],
+        "cross_entropy": 0.137915
+      }
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.232473,
+      "dev": {
+        "n": 40,
+        "accuracy": 1.0,
+        "research_precision": 1.0,
+        "research_recall": 1.0,
+        "macro_f1": 1.0,
+        "matrix": [
+          [
+            20,
+            0
+          ],
+          [
+            0,
+            20
+          ]
+        ],
+        "cross_entropy": 0.009885
+      }
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.001429,
+      "dev": {
+        "n": 40,
+        "accuracy": 1.0,
+        "research_precision": 1.0,
+        "research_recall": 1.0,
+        "macro_f1": 1.0,
+        "matrix": [
+          [
+            20,
+            0
+          ],
+          [
+            0,
+            20
+          ]
+        ],
+        "cross_entropy": 0.001604
+      }
+    },
+    {
+      "epoch": 5,
+      "train_loss": 3e-06,
+      "dev": {
+        "n": 40,
+        "accuracy": 1.0,
+        "research_precision": 1.0,
+        "research_recall": 1.0,
+        "macro_f1": 1.0,
+        "matrix": [
+          [
+            20,
+            0
+          ],
+          [
+            0,
+            20
+          ]
+        ],
+        "cross_entropy": 0.001415
+      }
+    },
+    {
+      "epoch": 6,
+      "train_loss": 3e-06,
+      "dev": {
+        "n": 40,
+        "accuracy": 1.0,
+        "research_precision": 1.0,
+        "research_recall": 1.0,
+        "macro_f1": 1.0,
+        "matrix": [
+          [
+            20,
+            0
+          ],
+          [
+            0,
+            20
+          ]
+        ],
+        "cross_entropy": 0.001406
+      }
+    }
+  ],
+  "optimizer_and_dev_seconds": 12.54,
+  "training_seconds_including_prefix": 32.409,
+  "test": {
+    "base": {
+      "n": 60,
+      "accuracy": 0.733333,
+      "research_precision": 1.0,
+      "research_recall": 0.466667,
+      "macro_f1": 0.712919,
+      "matrix": [
+        [
+          14,
+          16
+        ],
+        [
+          0,
+          30
+        ]
+      ],
+      "cross_entropy": 0.4334,
+      "inference_seconds": 5.071
+    },
+    "lora": {
+      "n": 60,
+      "accuracy": 0.966667,
+      "research_precision": 0.966667,
+      "research_recall": 0.966667,
+      "macro_f1": 0.966667,
+      "matrix": [
+        [
+          29,
+          1
+        ],
+        [
+          1,
+          29
+        ]
+      ],
+      "cross_entropy": 0.450981,
+      "inference_seconds": 5.169
+    }
+  }
+}

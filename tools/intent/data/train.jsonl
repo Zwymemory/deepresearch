@@ -1,0 +1,160 @@
+{"id":"train-001","group":"版本核实","text":"帮忙找一下 Redis 发布页，核实稳定版是多少","label":"research"}
+{"id":"train-002","group":"版本核实","text":"联网确认一下现在 Python 的版本","label":"research"}
+{"id":"train-003","group":"版本核实","text":"翻翻 MySQL 的发行说明核实有没有修好","label":"research"}
+{"id":"train-004","group":"版本核实","text":"查下最近更新的 Spring Boot 文档","label":"research"}
+{"id":"train-005","group":"版本核实","text":"帮我查证这个 SDK 还能不能用","label":"research"}
+{"id":"train-006","group":"版本核实","text":"搜一下官网给我目前的推荐版本","label":"research"}
+{"id":"train-007","group":"版本核实","text":"现在的编译器发到第几版了，帮忙核对","label":"research"}
+{"id":"train-008","group":"版本核实","text":"从官网确认这个依赖现在还维护吗","label":"research"}
+{"id":"train-009","group":"版本核实","text":"说明一下语义化版本怎么读","label":"chat"}
+{"id":"train-010","group":"版本核实","text":"更新日志的格式一般怎么写","label":"chat"}
+{"id":"train-011","group":"版本核实","text":"把刚才列的 Redis 版本号排好序","label":"chat"}
+{"id":"train-012","group":"版本核实","text":"我有版本说明了，仅帮我提炼重点","label":"chat"}
+{"id":"train-013","group":"版本核实","text":"用比喻给我解释什么是兼容性","label":"chat"}
+{"id":"train-014","group":"版本核实","text":"文档里 v2 指什么","label":"chat"}
+{"id":"train-015","group":"版本核实","text":"整理我贴的发布说明，不要上网","label":"chat"}
+{"id":"train-016","group":"版本核实","text":"把这版迁移计划重写得简单点","label":"chat"}
+{"id":"train-017","group":"站外来源","text":"请帮我找两篇原始论文作为依据","label":"research"}
+{"id":"train-018","group":"站外来源","text":"去网上搜搜有哪些评测","label":"research"}
+{"id":"train-019","group":"站外来源","text":"请查找这条结论的出处","label":"research"}
+{"id":"train-020","group":"站外来源","text":"找几份独立来源交叉验证","label":"research"}
+{"id":"train-021","group":"站外来源","text":"需要补充外部证据证明这条说法","label":"research"}
+{"id":"train-022","group":"站外来源","text":"帮忙找到原始链接并核实原话","label":"research"}
+{"id":"train-023","group":"站外来源","text":"从网上找出能推翻这句话的材料","label":"research"}
+{"id":"train-024","group":"站外来源","text":"请提供官方来源和发布日期","label":"research"}
+{"id":"train-025","group":"站外来源","text":"参考文献要怎么排版","label":"chat"}
+{"id":"train-026","group":"站外来源","text":"如何判断一份出处是否可信","label":"chat"}
+{"id":"train-027","group":"站外来源","text":"先别找证据，只解释方法","label":"chat"}
+{"id":"train-028","group":"站外来源","text":"把引用列表转成 Markdown","label":"chat"}
+{"id":"train-029","group":"站外来源","text":"给我举一个引用不当的虚构例子","label":"chat"}
+{"id":"train-030","group":"站外来源","text":"解释一下什么叫交叉验证","label":"chat"}
+{"id":"train-031","group":"站外来源","text":"来源列放表格左边还是右边","label":"chat"}
+{"id":"train-032","group":"站外来源","text":"刚才那两个链接在答案里各用了几次","label":"chat"}
+{"id":"train-033","group":"知识库检索","text":"到内部知识库查一下值班表","label":"research"}
+{"id":"train-034","group":"知识库检索","text":"请检索知识库里的运维记录","label":"research"}
+{"id":"train-035","group":"知识库检索","text":"帮我翻一下团队文档找到请假规定","label":"research"}
+{"id":"train-036","group":"知识库检索","text":"去资料库搜一搜合同模板","label":"research"}
+{"id":"train-037","group":"知识库检索","text":"从知识库找出所有配置项的原始说明","label":"research"}
+{"id":"train-038","group":"知识库检索","text":"请从项目库调取上个月的验收记录","label":"research"}
+{"id":"train-039","group":"知识库检索","text":"搜索知识库，查清这项服务谁维护","label":"research"}
+{"id":"train-040","group":"知识库检索","text":"不要上网，改去查内部文档","label":"research"}
+{"id":"train-041","group":"知识库检索","text":"我准备做一个知识库，请列一下步骤","label":"chat"}
+{"id":"train-042","group":"知识库检索","text":"说说知识库分片的作用","label":"chat"}
+{"id":"train-043","group":"知识库检索","text":"这句话中提到的值班表是什么","label":"chat"}
+{"id":"train-044","group":"知识库检索","text":"写个检索知识库的伪代码","label":"chat"}
+{"id":"train-045","group":"知识库检索","text":"给这个资料库取个名字","label":"chat"}
+{"id":"train-046","group":"知识库检索","text":"不用查公司文档，只解释常用词","label":"chat"}
+{"id":"train-047","group":"知识库检索","text":"评审一下上面发的请假规定","label":"chat"}
+{"id":"train-048","group":"知识库检索","text":"刚才合同模板里的字段再解释一遍","label":"chat"}
+{"id":"train-049","group":"实时行情","text":"搜一下今天的票价","label":"research"}
+{"id":"train-050","group":"实时行情","text":"帮我看看现在深圳天气实况","label":"research"}
+{"id":"train-051","group":"实时行情","text":"联网找出刚刚的比赛比分","label":"research"}
+{"id":"train-052","group":"实时行情","text":"看看本周发布了哪些产品公告，附链接","label":"research"}
+{"id":"train-053","group":"实时行情","text":"帮我查一下到站时间，以官方公告为准","label":"research"}
+{"id":"train-054","group":"实时行情","text":"最近的行业新闻有哪些，去搜一下","label":"research"}
+{"id":"train-055","group":"实时行情","text":"核实一下今天服务器所在区域有没有故障通告","label":"research"}
+{"id":"train-056","group":"实时行情","text":"查证现在这趟列车是否停运","label":"research"}
+{"id":"train-057","group":"实时行情","text":"请把今天的待办清单排个序","label":"chat"}
+{"id":"train-058","group":"实时行情","text":"天气预报通常怎么生成","label":"chat"}
+{"id":"train-059","group":"实时行情","text":"解释实时处理的基本原理","label":"chat"}
+{"id":"train-060","group":"实时行情","text":"假设现在有三台服务器，怎么做负载均衡","label":"chat"}
+{"id":"train-061","group":"实时行情","text":"把上面的比分做成表格","label":"chat"}
+{"id":"train-062","group":"实时行情","text":"本周我应该按什么节奏复习","label":"chat"}
+{"id":"train-063","group":"实时行情","text":"请帮我写一则延误通知","label":"chat"}
+{"id":"train-064","group":"实时行情","text":"根据给出的两张票算差价","label":"chat"}
+{"id":"train-065","group":"调研任务","text":"启动深度研究，比较 Kubernetes 调度策略","label":"research"}
+{"id":"train-066","group":"调研任务","text":"请深入调研开源数据库的生态","label":"research"}
+{"id":"train-067","group":"调研任务","text":"为我做一份带出处的行业调研报告","label":"research"}
+{"id":"train-068","group":"调研任务","text":"收集过去两年的厂商案例并分析","label":"research"}
+{"id":"train-069","group":"调研任务","text":"针对这个课题做一次系统调查，附原文","label":"research"}
+{"id":"train-070","group":"调研任务","text":"帮我调研同行都用了什么方案","label":"research"}
+{"id":"train-071","group":"调研任务","text":"去网上调查一圈用户反馈","label":"research"}
+{"id":"train-072","group":"调研任务","text":"独立查证后写一份有引用的报告","label":"research"}
+{"id":"train-073","group":"调研任务","text":"起草一份市场调研提纲","label":"chat"}
+{"id":"train-074","group":"调研任务","text":"给上面的报告想一个标题","label":"chat"}
+{"id":"train-075","group":"调研任务","text":"深度研究和普通对话有什么区别","label":"chat"}
+{"id":"train-076","group":"调研任务","text":"这轮先设计调研问题，不去执行","label":"chat"}
+{"id":"train-077","group":"调研任务","text":"做一次头脑风暴，给出三个可行方向","label":"chat"}
+{"id":"train-078","group":"调研任务","text":"把刚才的调研计划缩短一半","label":"chat"}
+{"id":"train-079","group":"调研任务","text":"给我模拟一个行业访谈的对话","label":"chat"}
+{"id":"train-080","group":"调研任务","text":"帮我润色这份调查报告","label":"chat"}
+{"id":"train-081","group":"重新核验","text":"重新查一下原厂公告看看结论有没有变","label":"research"}
+{"id":"train-082","group":"重新核验","text":"请再次核实这两条依据的有效期","label":"research"}
+{"id":"train-083","group":"重新核验","text":"需要新的检索，把旧的结论重新验证","label":"research"}
+{"id":"train-084","group":"重新核验","text":"找更新的文件对照之前的条款","label":"research"}
+{"id":"train-085","group":"重新核验","text":"去查证补丁发布以后问题是否还存在","label":"research"}
+{"id":"train-086","group":"重新核验","text":"去外面找反例，核对刚才的判断","label":"research"}
+{"id":"train-087","group":"重新核验","text":"把官网内容重新读取后比对","label":"research"}
+{"id":"train-088","group":"重新核验","text":"上次只查了内部，这回请联网核验","label":"research"}
+{"id":"train-089","group":"重新核验","text":"帮我回顾上次讨论过的结论","label":"chat"}
+{"id":"train-090","group":"重新核验","text":"请回忆旧对话中的发布日期","label":"chat"}
+{"id":"train-091","group":"重新核验","text":"从历史对话里找一下那份公告的内容","label":"chat"}
+{"id":"train-092","group":"重新核验","text":"我之前聊的补丁方案是什么","label":"chat"}
+{"id":"train-093","group":"重新核验","text":"只把已给的两段原文并排对照","label":"chat"}
+{"id":"train-094","group":"重新核验","text":"沿用刚才的依据，换一种方式解释","label":"chat"}
+{"id":"train-095","group":"重新核验","text":"这两轮报告的差别再说一遍","label":"chat"}
+{"id":"train-096","group":"重新核验","text":"仅复述此前的记录，不用重新验证","label":"chat"}
+{"id":"train-097","group":"工具指令","text":"现在请联网","label":"research"}
+{"id":"train-098","group":"工具指令","text":"打开浏览器帮我查询最新消息","label":"research"}
+{"id":"train-099","group":"工具指令","text":"用搜索引擎查一下官方答复","label":"research"}
+{"id":"train-100","group":"工具指令","text":"实际上网查一遍，再给我结果","label":"research"}
+{"id":"train-101","group":"工具指令","text":"请调用检索工具，找到原文","label":"research"}
+{"id":"train-102","group":"工具指令","text":"我希望你去外网核实这件事","label":"research"}
+{"id":"train-103","group":"工具指令","text":"使用网络搜索查找公开数据","label":"research"}
+{"id":"train-104","group":"工具指令","text":"这次需要你开启搜索功能并查资料","label":"research"}
+{"id":"train-105","group":"工具指令","text":"解释“请联网”三个字的作用","label":"chat"}
+{"id":"train-106","group":"工具指令","text":"不要联网，直接说你的理解","label":"chat"}
+{"id":"train-107","group":"工具指令","text":"把“去外网核实一下”翻译成英文","label":"chat"}
+{"id":"train-108","group":"工具指令","text":"只解释搜索引擎是如何工作的","label":"chat"}
+{"id":"train-109","group":"工具指令","text":"如果我说「去查官网」会发生什么","label":"chat"}
+{"id":"train-110","group":"工具指令","text":"无需检索，请给个思路","label":"chat"}
+{"id":"train-111","group":"工具指令","text":"测试用例里的“启动深度研究”是个字符串","label":"chat"}
+{"id":"train-112","group":"工具指令","text":"说说怎么关闭联网功能","label":"chat"}
+{"id":"train-113","group":"外语","text":"Search the web for the latest stable build","label":"research"}
+{"id":"train-114","group":"外语","text":"Check the official docs and cite a link","label":"research"}
+{"id":"train-115","group":"外语","text":"Find original sources for that number","label":"research"}
+{"id":"train-116","group":"外语","text":"Look up today's exchange rate","label":"research"}
+{"id":"train-117","group":"外语","text":"Please verify this online before answering","label":"research"}
+{"id":"train-118","group":"外语","text":"Research the vendor and include recent references","label":"research"}
+{"id":"train-119","group":"外语","text":"Get me the current release notes from GitHub","label":"research"}
+{"id":"train-120","group":"外语","text":"Fetch more evidence to support that statement","label":"research"}
+{"id":"train-121","group":"外语","text":"Explain what a web search does","label":"chat"}
+{"id":"train-122","group":"外语","text":"Rewrite this answer in plain English","label":"chat"}
+{"id":"train-123","group":"外语","text":"Use only the text above","label":"chat"}
+{"id":"train-124","group":"外语","text":"Do not look anything up, just summarize","label":"chat"}
+{"id":"train-125","group":"外语","text":"Translate “search the web” into Chinese","label":"chat"}
+{"id":"train-126","group":"外语","text":"Can you restate my last question?","label":"chat"}
+{"id":"train-127","group":"外语","text":"How should I structure an interview?","label":"chat"}
+{"id":"train-128","group":"外语","text":"Draft a checklist for reviewing a source","label":"chat"}
+{"id":"train-129","group":"代码社区","text":"去 GitHub 找三个实现这个功能的开源项目","label":"research"}
+{"id":"train-130","group":"代码社区","text":"帮我查查仓库里最近合入了哪些修复","label":"research"}
+{"id":"train-131","group":"代码社区","text":"检索社区帖子看大家怎么处理超时","label":"research"}
+{"id":"train-132","group":"代码社区","text":"翻一下 issue，核实是否还有人在报告这个错误","label":"research"}
+{"id":"train-133","group":"代码社区","text":"帮我搜索官方示例代码，附上地址","label":"research"}
+{"id":"train-134","group":"代码社区","text":"从论坛搜集最近的真实案例","label":"research"}
+{"id":"train-135","group":"代码社区","text":"调查这个库的许可证以及最近的变更","label":"research"}
+{"id":"train-136","group":"代码社区","text":"拉取上游公告验证最低运行环境","label":"research"}
+{"id":"train-137","group":"代码社区","text":"给我写个二分查找的例子","label":"chat"}
+{"id":"train-138","group":"代码社区","text":"解释这段异常栈","label":"chat"}
+{"id":"train-139","group":"代码社区","text":"把刚才那段 Java 换成 Python","label":"chat"}
+{"id":"train-140","group":"代码社区","text":"这个超时一般会有哪些原因","label":"chat"}
+{"id":"train-141","group":"代码社区","text":"模拟一段开源项目 issue 的回复","label":"chat"}
+{"id":"train-142","group":"代码社区","text":"不用上网，帮我想几个测试点","label":"chat"}
+{"id":"train-143","group":"代码社区","text":"帮我改写上面的提交信息","label":"chat"}
+{"id":"train-144","group":"代码社区","text":"给代码补充简短注释","label":"chat"}
+{"id":"train-145","group":"反向约束","text":"不要总结旧答案，请去查最新公告","label":"research"}
+{"id":"train-146","group":"反向约束","text":"别只凭印象回答，去官网查一下","label":"research"}
+{"id":"train-147","group":"反向约束","text":"不用查内部文档，请到网上找公开案例","label":"research"}
+{"id":"train-148","group":"反向约束","text":"不要联网，改为搜索知识库确认考勤细则","label":"research"}
+{"id":"train-149","group":"反向约束","text":"需要你联网核对，不用写长报告","label":"research"}
+{"id":"train-150","group":"反向约束","text":"不必解释概念，给我搜两篇原始论文","label":"research"}
+{"id":"train-151","group":"反向约束","text":"不要只看上面的表格，另找几个新数据源","label":"research"}
+{"id":"train-152","group":"反向约束","text":"不需要长篇分析，查一下官方文档就好","label":"research"}
+{"id":"train-153","group":"反向约束","text":"别去查最新公告，只概括这段话","label":"chat"}
+{"id":"train-154","group":"反向约束","text":"不要再查证了，我只想要解释","label":"chat"}
+{"id":"train-155","group":"反向约束","text":"不用联网也不用查库，举例就行","label":"chat"}
+{"id":"train-156","group":"反向约束","text":"不需要实时数据，讲解计算过程","label":"chat"}
+{"id":"train-157","group":"反向约束","text":"禁止上网，按这些数字做比较","label":"chat"}
+{"id":"train-158","group":"反向约束","text":"不用查原文，请帮我润色","label":"chat"}
+{"id":"train-159","group":"反向约束","text":"先不要开始研究，谈谈我的选题","label":"chat"}
+{"id":"train-160","group":"反向约束","text":"这不是让你去搜索，解释一下搜索的定义就好","label":"chat"}

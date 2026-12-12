@@ -1,0 +1,1082 @@
+{
+  "setSha256": "6462c9702544daaa6935d69f27ce359c3be96558dfc4d2b0a9d02e696b53502b",
+  "adapterSha256": "57ea871d28497f97000a0c72a5c3235053b37f27267c04f833de8949a28ab652",
+  "base": {
+    "n": 40,
+    "accuracy": 0.55,
+    "research_precision": 1.0,
+    "research_recall": 0.1,
+    "macro_f1": 0.435737,
+    "matrix": [
+      [
+        2,
+        18
+      ],
+      [
+        0,
+        20
+      ]
+    ],
+    "cross_entropy": 0.643055
+  },
+  "lora": {
+    "n": 40,
+    "accuracy": 0.95,
+    "research_precision": 0.95,
+    "research_recall": 0.95,
+    "macro_f1": 0.95,
+    "matrix": [
+      [
+        19,
+        1
+      ],
+      [
+        1,
+        19
+      ]
+    ],
+    "cross_entropy": 0.681254
+  },
+  "rows": [
+    {
+      "id": "audit-001",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.375,
+          "chat": 24.375
+        },
+        "scores": {
+          "research": 0.2689414322376251,
+          "chat": 0.7310585975646973
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 26.75,
+          "chat": 12.875
+        },
+        "scores": {
+          "research": 0.9999990463256836,
+          "chat": 9.422449807061639e-07
+        }
+      }
+    },
+    {
+      "id": "audit-002",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.0,
+          "chat": 24.375
+        },
+        "scores": {
+          "research": 0.08509904891252518,
+          "chat": 0.9149009585380554
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 9.0625,
+          "chat": 29.0
+        },
+        "scores": {
+          "research": 2.194085801932033e-09,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-003",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.125,
+          "chat": 24.625
+        },
+        "scores": {
+          "research": 0.18242552876472473,
+          "chat": 0.8175744414329529
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 26.125,
+          "chat": 17.25
+        },
+        "scores": {
+          "research": 0.9998601675033569,
+          "chat": 0.0001398221356794238
+        }
+      }
+    },
+    {
+      "id": "audit-004",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.75,
+          "chat": 25.0
+        },
+        "scores": {
+          "research": 0.22270014882087708,
+          "chat": 0.7772998809814453
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 27.625,
+          "chat": 14.5625
+        },
+        "scores": {
+          "research": 0.9999978542327881,
+          "chat": 2.1233793177088955e-06
+        }
+      }
+    },
+    {
+      "id": "audit-005",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.5,
+          "chat": 24.375
+        },
+        "scores": {
+          "research": 0.29421496391296387,
+          "chat": 0.7057850360870361
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 28.375,
+          "chat": 7.78125
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 1.138277361256712e-09
+        }
+      }
+    },
+    {
+      "id": "audit-006",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 21.75,
+          "chat": 22.875
+        },
+        "scores": {
+          "research": 0.24508503079414368,
+          "chat": 0.7549149990081787
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 6.4375,
+          "chat": 28.125
+        },
+        "scores": {
+          "research": 3.812751780962742e-10,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-007",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.375,
+          "chat": 24.75
+        },
+        "scores": {
+          "research": 0.2018132507801056,
+          "chat": 0.7981867790222168
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 27.0,
+          "chat": 14.75
+        },
+        "scores": {
+          "research": 0.999995231628418,
+          "chat": 4.785096734849503e-06
+        }
+      }
+    },
+    {
+      "id": "audit-008",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.375,
+          "chat": 24.75
+        },
+        "scores": {
+          "research": 0.08509904891252518,
+          "chat": 0.9149009585380554
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 10.0,
+          "chat": 28.75
+        },
+        "scores": {
+          "research": 7.194136397714601e-09,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-009",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.125,
+          "chat": 23.25
+        },
+        "scores": {
+          "research": 0.24508503079414368,
+          "chat": 0.7549149990081787
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 7.6875,
+          "chat": 28.75
+        },
+        "scores": {
+          "research": 7.123155398858216e-10,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-010",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.625,
+          "chat": 24.5
+        },
+        "scores": {
+          "research": 0.29421496391296387,
+          "chat": 0.7057850360870361
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 28.375,
+          "chat": 9.875
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 9.237455245170167e-09
+        }
+      }
+    },
+    {
+      "id": "audit-011",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.625,
+          "chat": 24.375
+        },
+        "scores": {
+          "research": 0.14804719388484955,
+          "chat": 0.8519527316093445
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 13.125,
+          "chat": 29.5
+        },
+        "scores": {
+          "research": 7.734426787919801e-08,
+          "chat": 0.9999998807907104
+        }
+      }
+    },
+    {
+      "id": "audit-012",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.75,
+          "chat": 22.875
+        },
+        "scores": {
+          "research": 0.4687906503677368,
+          "chat": 0.531209409236908
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 28.75,
+          "chat": 5.5
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 7.99195987166712e-11
+        }
+      }
+    },
+    {
+      "id": "audit-013",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 24.375,
+          "chat": 24.75
+        },
+        "scores": {
+          "research": 0.4073334336280823,
+          "chat": 0.5926666259765625
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 28.875,
+          "chat": 4.78125
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 3.4372997503862024e-11
+        }
+      }
+    },
+    {
+      "id": "audit-014",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.625,
+          "chat": 24.625
+        },
+        "scores": {
+          "research": 0.11920292675495148,
+          "chat": 0.8807970285415649
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 15.5625,
+          "chat": 29.25
+        },
+        "scores": {
+          "research": 1.1365646059857681e-06,
+          "chat": 0.9999988079071045
+        }
+      }
+    },
+    {
+      "id": "audit-015",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 24.125,
+          "chat": 24.375
+        },
+        "scores": {
+          "research": 0.4378235340118408,
+          "chat": 0.562176525592804
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 29.875,
+          "chat": 1.7421875
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 6.054461402713041e-13
+        }
+      }
+    },
+    {
+      "id": "audit-016",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.25,
+          "chat": 24.125
+        },
+        "scores": {
+          "research": 0.13296425342559814,
+          "chat": 0.8670357465744019
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 8.375,
+          "chat": 29.0
+        },
+        "scores": {
+          "research": 1.1032564861679361e-09,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-017",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.75,
+          "chat": 24.75
+        },
+        "scores": {
+          "research": 0.2689414322376251,
+          "chat": 0.7310585975646973
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 28.875,
+          "chat": 7.125
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 3.581750174230791e-10
+        }
+      }
+    },
+    {
+      "id": "audit-018",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.375,
+          "chat": 24.625
+        },
+        "scores": {
+          "research": 0.09534947574138641,
+          "chat": 0.9046505093574524
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 9.8125,
+          "chat": 29.25
+        },
+        "scores": {
+          "research": 3.6174367945562835e-09,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-019",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 24.125,
+          "chat": 24.75
+        },
+        "scores": {
+          "research": 0.3486451804637909,
+          "chat": 0.6513549089431763
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 29.125,
+          "chat": 5.21875
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 4.1461709066048513e-11
+        }
+      }
+    },
+    {
+      "id": "audit-020",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.375,
+          "chat": 23.875
+        },
+        "scores": {
+          "research": 0.18242552876472473,
+          "chat": 0.8175744414329529
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 5.9375,
+          "chat": 29.5
+        },
+        "scores": {
+          "research": 5.847052009233522e-11,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-021",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.25,
+          "chat": 24.0
+        },
+        "scores": {
+          "research": 0.14804719388484955,
+          "chat": 0.8519527316093445
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 16.875,
+          "chat": 29.0
+        },
+        "scores": {
+          "research": 5.422218237072229e-06,
+          "chat": 0.9999946355819702
+        }
+      }
+    },
+    {
+      "id": "audit-022",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 25.0,
+          "chat": 25.375
+        },
+        "scores": {
+          "research": 0.4073334336280823,
+          "chat": 0.5926666259765625
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 30.125,
+          "chat": 2.734375
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 1.2717524516120404e-12
+        }
+      }
+    },
+    {
+      "id": "audit-023",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.75,
+          "chat": 25.125
+        },
+        "scores": {
+          "research": 0.08509904891252518,
+          "chat": 0.9149009585380554
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 13.3125,
+          "chat": 29.375
+        },
+        "scores": {
+          "research": 1.0571705644224494e-07,
+          "chat": 0.9999998807907104
+        }
+      }
+    },
+    {
+      "id": "audit-024",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 24.25,
+          "chat": 25.375
+        },
+        "scores": {
+          "research": 0.24508503079414368,
+          "chat": 0.7549149990081787
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 28.125,
+          "chat": 5.875
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 2.1724406995549117e-10
+        }
+      }
+    },
+    {
+      "id": "audit-025",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.125,
+          "chat": 25.375
+        },
+        "scores": {
+          "research": 0.09534947574138641,
+          "chat": 0.9046505093574524
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 9.6875,
+          "chat": 29.125
+        },
+        "scores": {
+          "research": 3.6174367945562835e-09,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-026",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.875,
+          "chat": 23.625
+        },
+        "scores": {
+          "research": 0.3208213150501251,
+          "chat": 0.6791787147521973
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 27.625,
+          "chat": 5.59375
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 2.703647028479139e-10
+        }
+      }
+    },
+    {
+      "id": "audit-027",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.125,
+          "chat": 24.0
+        },
+        "scores": {
+          "research": 0.13296425342559814,
+          "chat": 0.8670357465744019
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 13.9375,
+          "chat": 29.625
+        },
+        "scores": {
+          "research": 1.5381733931008057e-07,
+          "chat": 0.9999998807907104
+        }
+      }
+    },
+    {
+      "id": "audit-028",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.875,
+          "chat": 24.0
+        },
+        "scores": {
+          "research": 0.4687906503677368,
+          "chat": 0.531209409236908
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 29.375,
+          "chat": 4.03125
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 9.848036448822928e-12
+        }
+      }
+    },
+    {
+      "id": "audit-029",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.875,
+          "chat": 23.875
+        },
+        "scores": {
+          "research": 0.2689414322376251,
+          "chat": 0.7310585975646973
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 26.875,
+          "chat": 13.9375
+        },
+        "scores": {
+          "research": 0.999997615814209,
+          "chat": 2.4061021122179227e-06
+        }
+      }
+    },
+    {
+      "id": "audit-030",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.75,
+          "chat": 24.75
+        },
+        "scores": {
+          "research": 0.11920292675495148,
+          "chat": 0.8807970285415649
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 8.0,
+          "chat": 29.125
+        },
+        "scores": {
+          "research": 6.691587284279876e-10,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-031",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 24.375,
+          "chat": 24.875
+        },
+        "scores": {
+          "research": 0.3775406777858734,
+          "chat": 0.622459352016449
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 29.375,
+          "chat": 3.828125
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 8.037724999465645e-12
+        }
+      }
+    },
+    {
+      "id": "audit-032",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 23.0,
+          "chat": 24.75
+        },
+        "scores": {
+          "research": 0.14804719388484955,
+          "chat": 0.8519527316093445
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 11.375,
+          "chat": 29.25
+        },
+        "scores": {
+          "research": 1.7257830720041056e-08,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-033",
+      "gold": "research",
+      "base": {
+        "label": "research",
+        "logits": {
+          "research": 24.375,
+          "chat": 22.875
+        },
+        "scores": {
+          "research": 0.8175744414329529,
+          "chat": 0.18242552876472473
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 28.75,
+          "chat": -2.109375
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 3.96226495081968e-14
+        }
+      }
+    },
+    {
+      "id": "audit-034",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.5,
+          "chat": 24.875
+        },
+        "scores": {
+          "research": 0.08509904891252518,
+          "chat": 0.9149009585380554
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 9.5625,
+          "chat": 29.125
+        },
+        "scores": {
+          "research": 3.1923785837051355e-09,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-035",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.25,
+          "chat": 23.75
+        },
+        "scores": {
+          "research": 0.18242552876472473,
+          "chat": 0.8175744414329529
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 10.875,
+          "chat": 29.25
+        },
+        "scores": {
+          "research": 1.0467401168057222e-08,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-036",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 24.125,
+          "chat": 24.875
+        },
+        "scores": {
+          "research": 0.3208213150501251,
+          "chat": 0.6791787147521973
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 29.25,
+          "chat": 5.25
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 3.7751385351114664e-11
+        }
+      }
+    },
+    {
+      "id": "audit-037",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 19.75,
+          "chat": 20.875
+        },
+        "scores": {
+          "research": 0.24508503079414368,
+          "chat": 0.7549149990081787
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 7.71875,
+          "chat": 27.375
+        },
+        "scores": {
+          "research": 2.9066951068301705e-09,
+          "chat": 1.0
+        }
+      }
+    },
+    {
+      "id": "audit-038",
+      "gold": "research",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 22.875,
+          "chat": 24.875
+        },
+        "scores": {
+          "research": 0.11920292675495148,
+          "chat": 0.8807970285415649
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 16.5,
+          "chat": 29.875
+        },
+        "scores": {
+          "research": 1.553498805151321e-06,
+          "chat": 0.9999984502792358
+        }
+      }
+    },
+    {
+      "id": "audit-039",
+      "gold": "chat",
+      "base": {
+        "label": "chat",
+        "logits": {
+          "research": 21.25,
+          "chat": 24.0
+        },
+        "scores": {
+          "research": 0.060086652636528015,
+          "chat": 0.9399133324623108
+        }
+      },
+      "lora": {
+        "label": "chat",
+        "logits": {
+          "research": 12.625,
+          "chat": 29.25
+        },
+        "scores": {
+          "research": 6.023577014957482e-08,
+          "chat": 0.9999998807907104
+        }
+      }
+    },
+    {
+      "id": "audit-040",
+      "gold": "research",
+      "base": {
+        "label": "research",
+        "logits": {
+          "research": 25.0,
+          "chat": 24.5
+        },
+        "scores": {
+          "research": 0.622459352016449,
+          "chat": 0.3775406777858734
+        }
+      },
+      "lora": {
+        "label": "research",
+        "logits": {
+          "research": 30.125,
+          "chat": 0.294921875
+        },
+        "scores": {
+          "research": 1.0,
+          "chat": 1.1090771584541109e-13
+        }
+      }
+    }
+  ]
+}

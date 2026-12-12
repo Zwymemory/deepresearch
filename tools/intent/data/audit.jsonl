@@ -1,0 +1,40 @@
+{"id":"audit-001","group":"仓库盘点","text":"昨天那次讨论里我把东库退货区从盘点范围里划掉了。请按最后的口径重排值班表，别再把它算进去。","label":"chat"}
+{"id":"audit-002","group":"云服务计费","text":"你刚才说的“按峰值”是指每小时的最大值，还是整个月只取一次？先讲清你那段话的意思，合同以后再看。","label":"chat"}
+{"id":"audit-003","group":"跨境物流","text":"不用再翻我们去年的寄件手册了，去承运商官网核对一下，今年寄到奥克兰的超长件从多长开始加收附加费？","label":"research"}
+{"id":"audit-004","group":"会员权益","text":"客服说积分可以补登，产品同学记得去年取消了。把知识库里的生效公告和旧版规则都找出来，看看哪种说法适用于三月的订单。","label":"research"}
+{"id":"audit-005","group":"设备运维","text":"上次你找到的是北线的保养记录。这回把南线二号机今年的工单也调出来，看换轴承前有没有同样的异响。","label":"research"}
+{"id":"audit-006","group":"演出排期","text":"“下周再去官网核实剩余场次”是我要写进交接单的待办，请把这句话改得更明确一点，现在先不用做。","label":"chat"}
+{"id":"audit-007","group":"商户对账","text":"先别搜开放平台的教程，只在公司资料库里查，找出分账金额差一分钱时究竟由哪个账户承担的那条约定。","label":"research"}
+{"id":"audit-008","group":"档案数字化","text":"你上轮引用了两份移交清单，我没看明白第二份里的“原件暂存”跟第一份的“已接收”是否矛盾。只对读你贴出来的两段。","label":"chat"}
+{"id":"audit-009","group":"餐厅订位","text":"When I said move it to Friday, I meant the team dinner, not the supplier meeting. Restate the two plans from our chat without checking availability.","label":"chat"}
+{"id":"audit-010","group":"移动应用发布","text":"针对安卓端灰度后出现的闪退正式开一轮调查，先收集最近两个版本的变更记录和崩溃样本，再判断是不是同一个原因。","label":"research"}
+{"id":"audit-011","group":"跨境物流","text":"还是按上面那张运价表算。外箱从 92 厘米换成 104 厘米之后，哪一档会变？没有写明的附加费留空。","label":"chat"}
+{"id":"audit-012","group":"校企招聘","text":"The old campus flyer lists two offices. Check the employer's current internship postings for which of those offices still hire backend interns, and link each listing.","label":"research"}
+{"id":"audit-013","group":"图书采购","text":"去年讨论的译本有两个重名版本。能去出版社目录找一下带修订附录的那本，把书号和出版年月核实后给我吗？","label":"research"}
+{"id":"audit-014","group":"工单分派","text":"别急着在工单系统里搜。先帮我弄清“把它转到二线”里的“它”可能指刚才提到的哪两张单，再问我一句确认。","label":"chat"}
+{"id":"audit-015","group":"云服务计费","text":"请打开我们存档的续约合同和供应商本月更新的计价说明，核对按量实例的流量费是否还享受原折扣，冲突处附原文。","label":"research"}
+{"id":"audit-016","group":"场馆租赁","text":"如果小厅每小时 1800 元、布场按半价、活动 3 小时另加 2 小时布场，按我给的假设算一版预算。实际报价先别问。","label":"chat"}
+{"id":"audit-017","group":"演出排期","text":"原计划查售票平台，现在换个范围，只看剧院和主办方的最新通告，核实周六晚场是延期还是换了场地。","label":"research"}
+{"id":"audit-018","group":"数据同步","text":"看你刚才画的流程，为什么同一条变更会被消费两次？不用定位线上故障，用这张图讲清楚重试和幂等的关系。","label":"chat"}
+{"id":"audit-019","group":"仓库盘点","text":"对照一下仓储系统里刚归档的复盘单和首次盘点单，列出数量改动超过 5 件的货号。先不追查责任人。","label":"research"}
+{"id":"audit-020","group":"内容审核","text":"标题里的“查证网传新规”是栏目名。只依据我上一条发的稿件，圈出哪些句子把猜测写成了确定事实。","label":"chat"}
+{"id":"audit-021","group":"会员权益","text":"你说的“这个月”是按我上次咨询的月份，还是按订单创建月份？请回到当时那段聊天，告诉我我们约定的基准。","label":"chat"}
+{"id":"audit-022","group":"供应商评审","text":"把松柏和星桥两家供应商近半年提交的交付周报都过一遍，按我们讨论过的延期口径重新统计，缺周报的月份单独写出来。","label":"research"}
+{"id":"audit-023","group":"移动应用发布","text":"Don't pull any more crash reports. Turn the two stack traces I pasted above into a handoff note and flag what the next shift still needs to verify.","label":"chat"}
+{"id":"audit-024","group":"档案数字化","text":"我不是问归档流程怎么设计。请查项目库里那批扫描件的验收记录，确认缺页的三册后来有没有重新扫描。","label":"research"}
+{"id":"audit-025","group":"校企招聘","text":"别去找更多职位了。只看上面这两份岗位说明，把必备条件和加分项拆开，再针对共同要求出一道面试题。","label":"chat"}
+{"id":"audit-026","group":"餐厅订位","text":"上一次的截图没拍到包间规则。请查餐厅现在公布的团体订位说明，确认十二人是否必须选套餐，不要替我下单。","label":"research"}
+{"id":"audit-027","group":"供应商评审","text":"上个会话里我把延期的计算起点从签约日改成了确认样品那天。按这次更正，把当时的评分公式再写一遍。","label":"chat"}
+{"id":"audit-028","group":"数据同步","text":"Ignore the community thread we used earlier. Look up the connector's official release notes and identify the first release that fixed duplicate delivery after a restart.","label":"research"}
+{"id":"audit-029","group":"场馆租赁","text":"给我找出场馆今年对外发布的收费表，核对周末布场和工作日布场的收费差别，先不要算整场预算。","label":"research"}
+{"id":"audit-030","group":"设备运维","text":"我把你刚才那句“现场已经换过轴承”改成“计划换轴承”。请按这个更正重写摘要，不要去调工单。","label":"chat"}
+{"id":"audit-031","group":"工单分派","text":"上面那个案例用的是旧的服务等级。请去内部知识库找当前生效的分派矩阵，核对同一客户连续报障三次时应转给谁。","label":"research"}
+{"id":"audit-032","group":"商户对账","text":"这轮只讨论怎么查。请把刚才那笔退款的疑点拆成三个待核验的问题，并说明各自需要什么凭据，等我确认后再开始。","label":"chat"}
+{"id":"audit-033","group":"内容审核","text":"传言说这次只改了标题，帮我查发布方原始公告和后续勘误，把正文里实际改过的数字逐项列出来。","label":"research"}
+{"id":"audit-034","group":"图书采购","text":"我没要你继续查书号。我说的“第二版”指刚才清单里的第二种译本，请把那份清单的列名改清楚。","label":"chat"}
+{"id":"audit-035","group":"质检抽样","text":"Using only the batch counts from our last exchange, explain why averaging the two defect rates gives a different answer from pooling the samples.","label":"chat"}
+{"id":"audit-036","group":"培训课程","text":"不要查公开课平台，改查学习中心知识库，找出今年新员工入职后必须完成的数据库课程和对应考核标准。","label":"research"}
+{"id":"audit-037","group":"商品目录","text":"产品经理说“资料不足要去官网补齐”，请把这条规则改成录入员容易理解的提示语。本轮别补商品信息。","label":"chat"}
+{"id":"audit-038","group":"质检抽样","text":"我们之前算的是计划抽检数，请读取本月已签字的三份抽检报告，按实际受检件数重算缺陷率，指出哪批缺分母。","label":"research"}
+{"id":"audit-039","group":"培训课程","text":"上次聊过两门同名课程，一门是给新员工的，一门是给主管的。你刚说的那门具体指哪一门？凭我们刚才的对话判断就好。","label":"chat"}
+{"id":"audit-040","group":"商品目录","text":"只靠旧对话看不出两种包装是不是同一批次。请调取商品库的版本变更记录，核实换包装时是否也换了条码。","label":"research"}

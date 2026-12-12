@@ -1,0 +1,60 @@
+{"id":"test-001","group":"本地共享单车","text":"帮忙核对广州目前共享单车调价公告，给出出处","label":"research"}
+{"id":"test-002","group":"本地共享单车","text":"查查运营商刚刚公布的收费规则","label":"research"}
+{"id":"test-003","group":"本地共享单车","text":"找出去年骑行量统计的原始报道并附网址","label":"research"}
+{"id":"test-004","group":"本地共享单车","text":"能否从公开渠道验证免押金条件有没有取消","label":"research"}
+{"id":"test-005","group":"本地共享单车","text":"麻烦搜集近期骑行用户的论坛反馈","label":"research"}
+{"id":"test-006","group":"本地共享单车","text":"把我提供的计费表转成算式","label":"chat"}
+{"id":"test-007","group":"本地共享单车","text":"请把「查一下现在的计费规则」翻译成英文","label":"chat"}
+{"id":"test-008","group":"本地共享单车","text":"仅使用给出的公告，别去搜新材料","label":"chat"}
+{"id":"test-009","group":"本地共享单车","text":"上次说的骑行时间还记得吗","label":"chat"}
+{"id":"test-010","group":"本地共享单车","text":"为什么共享单车需要电子围栏","label":"chat"}
+{"id":"test-011","group":"消息队列故障","text":"请从 Kafka 官方变更记录确认这个缺陷是否解决","label":"research"}
+{"id":"test-012","group":"消息队列故障","text":"到项目知识库里找消息重复投递的故障复盘","label":"research"}
+{"id":"test-013","group":"消息队列故障","text":"核实最近一个月哪些社区提到消费积压，附帖子","label":"research"}
+{"id":"test-014","group":"消息队列故障","text":"帮我上网找两篇关于消息丢失的分析","label":"research"}
+{"id":"test-015","group":"消息队列故障","text":"我想要当前稳定版支持的协议列表，请核对官网","label":"research"}
+{"id":"test-016","group":"消息队列故障","text":"给出消息乱序的示例","label":"chat"}
+{"id":"test-017","group":"消息队列故障","text":"按这份日志推理，先不用检索","label":"chat"}
+{"id":"test-018","group":"消息队列故障","text":"如何设计查询故障记录的 API","label":"chat"}
+{"id":"test-019","group":"消息队列故障","text":"只解释 latest offset 是什么","label":"chat"}
+{"id":"test-020","group":"消息队列故障","text":"刚才那次问题复盘，压缩成四句话","label":"chat"}
+{"id":"test-021","group":"展览与档案","text":"翻一下本馆资料库确认这件藏品的编号","label":"research"}
+{"id":"test-022","group":"展览与档案","text":"请在网上核实周末的实际开馆时间","label":"research"}
+{"id":"test-023","group":"展览与档案","text":"收集至少两家博物馆的展讯，对照日期","label":"research"}
+{"id":"test-024","group":"展览与档案","text":"请深度研究这幅画的出处并引用档案","label":"research"}
+{"id":"test-025","group":"展览与档案","text":"先别查外网，检索知识库里的展览档案","label":"research"}
+{"id":"test-026","group":"展览与档案","text":"只按现有的图录写一段导览词","label":"chat"}
+{"id":"test-027","group":"展览与档案","text":"之前聊的展馆路线再发一遍","label":"chat"}
+{"id":"test-028","group":"展览与档案","text":"如果我要查证画作真伪，应该有哪些步骤","label":"chat"}
+{"id":"test-029","group":"展览与档案","text":"这条通知中的“联网预约”指什么","label":"chat"}
+{"id":"test-030","group":"展览与档案","text":"用我的开馆时间举例说明闭区间","label":"chat"}
+{"id":"test-031","group":"跨境物流","text":"Verify customs fees using the official site","label":"research"}
+{"id":"test-032","group":"跨境物流","text":"Browse for fresh shipping notices about Rotterdam","label":"research"}
+{"id":"test-033","group":"跨境物流","text":"Find two public sources for current transit times","label":"research"}
+{"id":"test-034","group":"跨境物流","text":"Check online whether the strike has ended","label":"research"}
+{"id":"test-035","group":"跨境物流","text":"Search for the carrier's policy and link to it","label":"research"}
+{"id":"test-036","group":"跨境物流","text":"Rewrite this shipping update as an email","label":"chat"}
+{"id":"test-037","group":"跨境物流","text":"Do not search the web, explain the invoice","label":"chat"}
+{"id":"test-038","group":"跨境物流","text":"What is an estimate of arrival?","label":"chat"}
+{"id":"test-039","group":"跨境物流","text":"Using only the pasted figures, calculate freight cost","label":"chat"}
+{"id":"test-040","group":"跨境物流","text":"Show me how to write a search query","label":"chat"}
+{"id":"test-041","group":"招聘追问","text":"另找几个最近发布的实习岗位链接","label":"research"}
+{"id":"test-042","group":"招聘追问","text":"之前那个岗位还招人吗，请联网看看","label":"research"}
+{"id":"test-043","group":"招聘追问","text":"去招聘官网确认今年有没有提前批","label":"research"}
+{"id":"test-044","group":"招聘追问","text":"别复述旧信息，补查一下截止时间","label":"research"}
+{"id":"test-045","group":"招聘追问","text":"再做一次深入调研，关注实习生面试内容","label":"research"}
+{"id":"test-046","group":"招聘追问","text":"查找我们历史对话里的投递计划","label":"chat"}
+{"id":"test-047","group":"招聘追问","text":"不要搜岗位了，帮我改上面那段自我介绍","label":"chat"}
+{"id":"test-048","group":"招聘追问","text":"他说“给我查一下来源”，这句礼貌吗","label":"chat"}
+{"id":"test-049","group":"招聘追问","text":"深度研究一般用在什么场景","label":"chat"}
+{"id":"test-050","group":"招聘追问","text":"解释什么是实时招聘信息，无须核实","label":"chat"}
+{"id":"test-051","group":"审计与规范","text":"我需要你去检索最新的审计手册","label":"research"}
+{"id":"test-052","group":"审计与规范","text":"检索知识库确认出差审批人，不要访问外部网页","label":"research"}
+{"id":"test-053","group":"审计与规范","text":"请调查保存期限调整的原始文件","label":"research"}
+{"id":"test-054","group":"审计与规范","text":"这条结论还缺审计证据，请从新的年报补齐","label":"research"}
+{"id":"test-055","group":"审计与规范","text":"请联网比对最近三份公开审计报告","label":"research"}
+{"id":"test-056","group":"审计与规范","text":"禁止联网，直接改写这份审计意见","label":"chat"}
+{"id":"test-057","group":"审计与规范","text":"把字符串“检索知识库”改成“查询资料”","label":"chat"}
+{"id":"test-058","group":"审计与规范","text":"不要启动深度研究，指出本文中缺失的字段","label":"chat"}
+{"id":"test-059","group":"审计与规范","text":"请说明引用官方来源有什么好处","label":"chat"}
+{"id":"test-060","group":"审计与规范","text":"以前我们讨论过的保存期限是多少","label":"chat"}

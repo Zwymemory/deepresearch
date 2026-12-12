@@ -32,6 +32,13 @@ jobs:
           python-version: "3.12"
       - name: Verify DSL, evaluators and published redacted scores
         run: make showcase-check PYTHON=python
+      - name: Replay public intent evaluations without models or API keys
+        run: |
+          python -B tools/intent/mlx/verify.py
+          python -B tools/intent/mlx/audit_models.py
+          python -B tools/intent/ollama_baseline.py
+          python -B -m unittest discover -s tools/intent -p 'test_*.py'
+          python -B -m unittest discover -s tools/intent/mlx -p 'test_*.py'
       - name: Install workflow dependencies for native acceptance audit tests
         run: python -m pip install -r workflow-service/requirements.txt
       - name: Verify bounded live admission and model identity observer offline

@@ -1,0 +1,40 @@
+{"id":"dev-001","group":"标准勘误","text":"请帮我从标准网站查证兼容要求","label":"research"}
+{"id":"dev-002","group":"标准勘误","text":"去翻新版协议核实这个标记的含义","label":"research"}
+{"id":"dev-003","group":"标准勘误","text":"找到规范中对超时的原话，贴链接","label":"research"}
+{"id":"dev-004","group":"标准勘误","text":"查一下这个草案是否已经正式生效","label":"research"}
+{"id":"dev-005","group":"标准勘误","text":"上网核对协议修订日期","label":"research"}
+{"id":"dev-006","group":"标准勘误","text":"这份标准中的例子为什么这么写","label":"chat"}
+{"id":"dev-007","group":"标准勘误","text":"解释协议这个概念","label":"chat"}
+{"id":"dev-008","group":"标准勘误","text":"请把该规范改写成简短介绍","label":"chat"}
+{"id":"dev-009","group":"标准勘误","text":"仅按这里给的草案做审查","label":"chat"}
+{"id":"dev-010","group":"标准勘误","text":"把“查询最新版本”当作标题","label":"chat"}
+{"id":"dev-011","group":"供应商对比","text":"帮我查几份不同供应商的公开报价","label":"research"}
+{"id":"dev-012","group":"供应商对比","text":"补查这个指标的第三方测评","label":"research"}
+{"id":"dev-013","group":"供应商对比","text":"去厂商网页确认并发额度","label":"research"}
+{"id":"dev-014","group":"供应商对比","text":"整理线上的故障历史，引用可靠出处","label":"research"}
+{"id":"dev-015","group":"供应商对比","text":"查找三个厂商公布的可用性数据","label":"research"}
+{"id":"dev-016","group":"供应商对比","text":"比较我列出的两份报价","label":"chat"}
+{"id":"dev-017","group":"供应商对比","text":"设想一下限流发生时会怎样","label":"chat"}
+{"id":"dev-018","group":"供应商对比","text":"别查供应商资料，解释配额就行","label":"chat"}
+{"id":"dev-019","group":"供应商对比","text":"回忆上次报价是多少","label":"chat"}
+{"id":"dev-020","group":"供应商对比","text":"我之前聊的云服务商叫什么","label":"chat"}
+{"id":"dev-021","group":"校园信息","text":"核对今年的招生简章，给我原文","label":"research"}
+{"id":"dev-022","group":"校园信息","text":"帮我在学院主页搜一下放假通知","label":"research"}
+{"id":"dev-023","group":"校园信息","text":"看看教务系统里的规定是否改了，需查证","label":"research"}
+{"id":"dev-024","group":"校园信息","text":"查询下周公开课安排并给出网址","label":"research"}
+{"id":"dev-025","group":"校园信息","text":"搜索知识库找到校内报销流程","label":"research"}
+{"id":"dev-026","group":"校园信息","text":"帮我写一封请假申请","label":"chat"}
+{"id":"dev-027","group":"校园信息","text":"把这份课表整理成列表","label":"chat"}
+{"id":"dev-028","group":"校园信息","text":"解释“联网查询成绩”这句话","label":"chat"}
+{"id":"dev-029","group":"校园信息","text":"不用查实时课表，推演选课流程","label":"chat"}
+{"id":"dev-030","group":"校园信息","text":"再举个发票报销的例子","label":"chat"}
+{"id":"dev-031","group":"英文采购","text":"Look up new procurement tenders this month","label":"research"}
+{"id":"dev-032","group":"英文采购","text":"Find the original tender URL","label":"research"}
+{"id":"dev-033","group":"英文采购","text":"Please go online and verify eligibility","label":"research"}
+{"id":"dev-034","group":"英文采购","text":"Check the procurement portal for a deadline","label":"research"}
+{"id":"dev-035","group":"英文采购","text":"Collect current data and report your sources","label":"research"}
+{"id":"dev-036","group":"英文采购","text":"Explain the idea of a tender","label":"chat"}
+{"id":"dev-037","group":"英文采购","text":"Use the attached excerpt only","label":"chat"}
+{"id":"dev-038","group":"英文采购","text":"Don't browse, give me a quick outline","label":"chat"}
+{"id":"dev-039","group":"英文采购","text":"Restate the deadline I gave you","label":"chat"}
+{"id":"dev-040","group":"英文采购","text":"Translate this procurement policy","label":"chat"}
