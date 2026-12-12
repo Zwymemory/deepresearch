@@ -70,6 +70,12 @@ tavily:
   api-key: ${TAVILY_API_KEY:}
 
 deepresearch:
+  intent:
+    provider: ${DEEPRESEARCH_INTENT_PROVIDER:rules}
+    jev-key: ${TYPESAFE_API_KEY:}
+    jev-model: ${DEEPRESEARCH_JEV_MODEL:jev-latest}
+    # 0 selects the provider default (MLX 3 s, Jev 8 s).
+    timeout-ms: ${DEEPRESEARCH_INTENT_TIMEOUT_MS:0}
   conversation:
     summary:
       provider: ${DEEPRESEARCH_CONVERSATION_SUMMARY_PROVIDER:deepseek}

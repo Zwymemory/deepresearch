@@ -44,7 +44,8 @@ public class ConversationService {
         +"金额合计先核算分项与中间小计，再算最终总额和预算余量；用总额加余量等于预算交叉核对，不照抄旧回答的运算结果。"
         +"source_snapshots为空时不得编造[资料1]等引用标记；会话事实可直接说明依据之前的用户记录。"
         +"不要复制历史中的结尾标记；结尾格式由服务端统一处理，不要自己追加签名。";
-    private static final Pattern FOLLOWUP=Pattern.compile("(?iu)(刚才|上一(?:轮|条|题)|这(?:道题|段|个|些)|那(?:个|些|同)|它|继续|再(?:举|解释|说)|换个(?:例子|说法)|更简短)");
+    private static final Pattern FOLLOWUP=Pattern.compile("(?iu)(刚才|上一(?:轮|条|题)|这(?:道题|段|个|些)|那(?:个|些|同)|(?<!其)它|继续|再(?:举|解释|说)|换个(?:例子|说法)|更简短)");
+    private final ConversationRouter router;
     private final JdbcTemplate db;
     private final UserContextService users;
     private final PersonalMemoryService memories;
@@ -56,19 +57,20 @@ public class ConversationService {
     private final ConversationRecall recall;
     private final TransactionTemplate tx;
     public ConversationService(JdbcTemplate db,UserContextService users,PersonalMemoryService memories,
-            ResearchProgressRepository research,ConversationModel model,@org.springframework.lang.Nullable PlatformTransactionManager transactions,ConversationArchive archive,ConversationSummaries summaries,ConversationFacts facts,ConversationRecall recall) {
+            ResearchProgressRepository research,ConversationModel model,@org.springframework.lang.Nullable PlatformTransactionManager transactions,ConversationArchive archive,ConversationSummaries summaries,ConversationFacts facts,ConversationRecall recall,ConversationRouter router) {
+        this.router=router;
         this.db=db;this.users=users;this.memories=memories;this.research=research;this.model=model;this.tx=transactions==null?null:new TransactionTemplate(transactions);this.archive=archive;this.summaries=summaries;this.facts=facts;this.recall=recall;
     }
     void requireStorage(){if(tx==null)throw error(HttpStatus.SERVICE_UNAVAILABLE,"CONVERSATION_STORAGE_UNAVAILABLE");}
     public record Request(@NotBlank @Size(max=12000) String message,String mode,
-            @Size(max=128) String sessionId,@Size(max=128) String sourceRunId,Boolean memoryRecall,Boolean historyRecall,@Size(max=128) String recallSessionId) {}
+            @Size(max=128) String sessionId,@Size(max=128) String sourceRunId,Boolean memoryRecall,Boolean historyRecall,
+            @Size(max=128) String recallSessionId, String intentProvider) {}
     record Reservation(String id,String session,String source,JsonNode replay) {}
     static ResponseStatusException error(HttpStatus status,String code){return new ResponseStatusException(status,code);}
     static String nullable(String value){return value==null||value.isBlank()?null:value.trim();}
     static int bytes(Object value){return canonical(JSON.valueToTree(value)).getBytes(StandardCharsets.UTF_8).length;}
     static JsonNode parse(String value){try{return JSON.readTree(value);}catch(Exception invalid){throw error(HttpStatus.CONFLICT,"CONVERSATION_CONTEXT_INVALID");}}
     static Object tokens(ConversationModel.Reply reply,int calls,boolean input){if(calls==0)return 0;if(reply==null)return null;return input?reply.inputTokens():reply.outputTokens();}
-    static boolean researchRequest(String message) {return ConversationIntent.research(message);}
     static JsonNode unknownTurn(Map<String,Object> row,String session,String source) {
         return object("sessionId",session,"turnId",row.get("turn_id"),"message",row.get("message"),"route","chat","status","failed",
             "answer","这次调用的结果无法确定，已停止；系统不会自动重新计费调用。","model",null,"answer_presentation",AnswerPresentation.empty(),
@@ -96,6 +98,7 @@ public class ConversationService {
         var identity=object("message",req.message().trim(),"mode",req.mode()==null?"auto":req.mode(),
             "session",nullable(req.sessionId()),"source",nullable(req.sourceRunId()),"memory",!Boolean.FALSE.equals(req.memoryRecall()));
         if(req.historyRecall()!=null)identity.put("historyRecall",req.historyRecall());
+        if(req.intentProvider()!=null&&!"rules".equals(req.intentProvider()))identity.put("intentProvider",req.intentProvider());
         if(nullable(req.recallSessionId())!=null)identity.put("recallSessionId",req.recallSessionId());
         String fingerprint=sha(canonical(identity));
         return tx.execute(ignored->{
@@ -135,7 +138,14 @@ public class ConversationService {
                 }
             }
             String turn="turn-"+UUID.randomUUID();
-            db.update("INSERT INTO light_conversation_turn(turn_id,session_id,tenant_id,owner_id,idempotency_key,request_hash,message,status) VALUES (?,?,?,?,?,?,?,'executing')",turn,session,p.tenantId(),p.userId(),key,fingerprint,req.message().trim());
+            // Preserve the original 40 s answer window even if the classifier exhausts its full timeout.
+            int extraMillis = identity.has("intentProvider") && "auto".equals(identity.path("mode").asText())
+                    ? IntentScorer.MAX_TIMEOUT_MS : 0;
+            db.update("""
+                    INSERT INTO light_conversation_turn(turn_id,session_id,tenant_id,owner_id,idempotency_key,
+                        request_hash,message,status,deadline_at)
+                    VALUES (?,?,?,?,?,?,?,'executing',clock_timestamp() + interval '40 seconds' + ? * interval '1 millisecond')
+                    """,turn,session,p.tenantId(),p.userId(),key,fingerprint,req.message().trim(),extraMillis);
             db.update("UPDATE light_conversation_session SET active_turn_id=?,updated_at=clock_timestamp() WHERE session_id=?",turn,session);
             return new Reservation(turn,session,source,null);
         });
@@ -143,7 +153,8 @@ public class ConversationService {
     public JsonNode turn(String key,Request req) {
         var p=users.currentPrincipalRequired();
         if(key==null||!key.matches("[A-Za-z0-9._:-]{1,160}")||req==null||req.message()==null||req.message().isBlank()||req.message().codePointCount(0,req.message().length())>6000
-                ||!Set.of("auto","chat","followup","research").contains(req.mode()==null?"auto":req.mode()))throw error(HttpStatus.BAD_REQUEST,"CONVERSATION_INVALID");
+                ||!Set.of("auto","chat","followup","research").contains(req.mode()==null?"auto":req.mode())
+                ||!Set.of("rules","mlx","jev").contains(req.intentProvider()==null?"rules":req.intentProvider()))throw error(HttpStatus.BAD_REQUEST,"CONVERSATION_INVALID");
         if(nullable(req.recallSessionId())!=null){if(Boolean.FALSE.equals(req.historyRecall())||req.recallSessionId().equals(req.sessionId()))throw error(HttpStatus.BAD_REQUEST,"CONVERSATION_RECALL_INVALID");recall.accessible(p,req.recallSessionId());}
         var reserved=reserve(key,req,p);if(reserved.replay()!=null)return reserved.replay();
         int calls=0;ConversationModel.Reply reply=null;JsonNode context=object("reusedTurns",0,"sourceRunId",reserved.source(),"sources",List.of());
@@ -151,16 +162,26 @@ public class ConversationService {
         JsonNode memory=JSON.nullNode();String answer,route="chat",status="completed",code=null;
         try {
             var material=context(reserved,p);context=material.path("public");
-            recalled=("research".equals(req.mode())||researchRequest(req.message()))?new ConversationRecall.Selection(ConversationRecall.empty("NOT_REQUESTED"),JSON.nullNode(),null,null,req.message()):recall.resolve(p,req,reserved.session());((ObjectNode)context).set("crossSessionMemory",recalled.view());
+            var routing=router.decide(req);
+            ((ObjectNode)context).set("routing",routing.view());
+            recalled=routing.skipRecall()
+                    ?new ConversationRecall.Selection(ConversationRecall.empty("NOT_REQUESTED"),JSON.nullNode(),null,null,req.message())
+                    :recall.resolve(p,req,reserved.session());
+            ((ObjectNode)context).set("crossSessionMemory",recalled.view());
             memory=Boolean.FALSE.equals(req.memoryRecall())?JSON.nullNode():memories.freeze(material.path("project").isNull()?null:material.path("project").asText(),req.message(),p);
             boolean inline=req.message().contains("：")||req.message().contains(":")||req.message().contains("\n");
             boolean hasHistory="USED".equals(recalled.view().path("status").asText())||context.path("reusedTurns").asInt()>0||!material.path("summary").asText().isBlank()||!material.path("lookback").isEmpty()||reserved.source()!=null||inline;
             boolean follow="followup".equals(req.mode())||FOLLOWUP.matcher(req.message()).find();
-            if("research".equals(req.mode())||researchRequest(req.message())) {
-                route="research";status="research_required";answer="这个问题需要补充检索或深入研究。请点击“深度研究”后再启动；本条没有调用模型或创建研究任务。";
+            if(routing.action()==ConversationRouter.Action.HANDOFF) {
+                route="research";status="research_required";answer="建议补充检索或深入研究。请核对问题和检索范围后再启动。本轮未生成回答，也没有创建研究任务。";
+            } else if(routing.action()==ConversationRouter.Action.CLARIFY) {
+                route="followup";status="clarification_required";
+                answer="uncertain".equals(routing.reason())
+                        ?"需要查找新资料，还是只根据已有内容回答？请明确范围，或选择研究入口。"
+                        :"所选意图模型暂不可用。请切换到规则判断，或确认检索范围后开始研究。本轮未生成回答。";
             } else if(Set.of("SELECTION_REQUIRED","EMPTY").contains(recalled.view().path("status").asText())) {
                 route="followup";status="clarification_required";
-                answer="EMPTY".equals(recalled.view().path("status").asText())?"没有找到相关的旧对话，请补充主题或关键词；本条没有调用模型。":"找到可能相关的旧对话，请先确认要参考的来源；本条没有调用模型。";
+                answer="EMPTY".equals(recalled.view().path("status").asText())?"没有找到相关的旧对话，请补充主题或关键词。":"找到可能相关的旧对话，请先确认要参考的来源。";
             } else if(follow&&!hasHistory) {
                 route="followup";status="clarification_required";answer="你指的是哪道题或哪段内容？请补充原文，或从已有研究报告发起轻量追问。";
             } else {

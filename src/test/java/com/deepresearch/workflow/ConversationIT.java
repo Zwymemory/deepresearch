@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
-/** Actual JWT/HTTP/Postgres; only the one-shot provider is replaced. No live calls. */
+/** Real JWT, HTTP and PostgreSQL. Models are mocked unless the loopback-only MLX check is explicitly enabled. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
     "deepresearch.workflow.enabled=true","deepresearch.agent.evidence.enabled=true",
     "deepresearch.memory.auto-save.scheduler-enabled=false","deepresearch.conversation.summary.background-enabled=false","spring.config.import=",
@@ -42,6 +42,7 @@ class ConversationIT {
     @Autowired JwtTokenService tokens;
     @MockitoBean VectorStore vectorStore;
     @MockitoBean ConversationModel model;
+    @MockitoBean IntentScorer intent;
     @MockitoBean ConversationSummaryModel summaryModel;
     @Autowired ConversationSummaries summaries;
     @Autowired ConversationFacts facts;
@@ -532,6 +533,53 @@ class ConversationIT {
         String owner=owner(),key=key();var body=object("message","你好");var first=ok(turn(owner,key,body));
         assertThat(ok(turn(owner,key,body))).isEqualTo(first);
         assertThat(turn(owner,key,object("message","不同问题")).status()).isEqualTo(409);verify(model,times(1)).answer(anyString(),anyString());
+    }
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="intent.liveMlx", matches="true")
+    void loopbackClassifierHandoffIsIdempotentOverHttp() throws Exception {
+        var client = new IntentScorer("mlx", "", "", 5000);
+        String who = owner(), id = key(), question = "核对刚刚公布的票务调整";
+        when(intent.provider()).thenReturn(client.provider());
+        when(intent.score(question)).thenAnswer(ignored -> client.score(question));
+        var body = object("message", question, "intentProvider", "mlx");
+        var first = ok(turn(who, id, body));
+        assertThat(first.at("/context/routing/score/model").asText()).isEqualTo("qwen3.5-4b-lora");
+        assertThat(first.path("status").asText()).isEqualTo("research_required");
+        assertThat(ok(turn(who, id, body))).isEqualTo(first);
+        verify(intent, times(1)).score(question);
+        verifyNoInteractions(model);
+    }
+
+    @Test void intentDecisionIsPersistedBeforeReplaysAndNeverStartsResearch() throws Exception {
+        long count=db.queryForObject("SELECT count(*) FROM agent_workflow_run",Long.class);
+        String who=owner(), id=key(), question="核实刚公布的票务细则";
+        var body=object("message",question,"intentProvider","jev");
+        when(intent.provider()).thenReturn("jev");
+        when(intent.score(question)).thenReturn(new IntentScorer.Score("ok",0.98,"jev-example",17,1,24));
+        var first=ok(turn(who,id,body));
+        assertThat(first.path("status").asText()).isEqualTo("research_required");
+        assertThat(first.at("/usage/modelCalls").asInt()).isZero();
+        assertThat(first.at("/context/routing/score/inputTokens").asInt()).isEqualTo(17);
+        assertThat(db.queryForObject("SELECT extract(epoch FROM deadline_at-created_at) FROM light_conversation_turn WHERE turn_id=?",
+                Double.class, first.path("turnId").asText())).isCloseTo(55d, within(0.2d));
+        assertThat(first.at("/context/routing/action").asText()).isEqualTo("HANDOFF");
+        assertThat(ok(turn(who,id,body))).isEqualTo(first);
+        assertThat(turn(who,id,body.deepCopy().put("intentProvider","mlx")).status()).isEqualTo(409);
+        assertThat(turn(who,key(),body.deepCopy().put("intentProvider","other")).status()).isEqualTo(400);
+        verify(intent,times(1)).score(question);
+        verifyNoInteractions(model);
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_workflow_run",Long.class)).isEqualTo(count);
+    }
+    @Test void ambiguousScoreAsksBeforeCallingTheAnswerModelAndNoHistoryEntersTheClassifier() throws Exception {
+        String who=owner(), question="还能开到几点";
+        var initial=ok(turn(who,key(),object("message","一家老店")));
+        when(intent.provider()).thenReturn("mlx");
+        when(intent.score(question)).thenReturn(new IntentScorer.Score("ok",0.5,"local",null,null,15));
+        var result=ok(turn(who,key(),object("message",question,"sessionId",initial.path("sessionId").asText(),"intentProvider","mlx")));
+        assertThat(result.path("status").asText()).isEqualTo("clarification_required");
+        assertThat(result.at("/context/routing/reason").asText()).isEqualTo("uncertain");
+        verify(intent).score(question);
+        verify(model,times(1)).answer(anyString(),anyString());
     }
     @Test void modelFailureIsPersistedAndNotRetriedBySameKey() throws Exception {
         String owner=owner(),key=key();when(model.answer(anyString(),anyString())).thenThrow(new IllegalStateException("private provider details"));
