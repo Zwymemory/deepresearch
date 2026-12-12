@@ -1,0 +1,25 @@
+{
+  "schema_version": "draft-policies67-wire-witness/1",
+  "scope": "Offline synthetic tests.test_agent_draft.fixture(); no real evaluation checkpoint, model response or service call.",
+  "frozen_before_policy8_copy": true,
+  "baseline_source_sha256": "f05ce0aa2d0978c827ac9152a31ae7fa7b3418f963e9304658f4df16ad970558",
+  "synthetic_fixture_source_sha256": "9ead596bf94f80d341682864a55165a80c58824ae264d27036ec2d5122e3ea4e",
+  "requests": [
+    {
+      "policy": "memory-reliability/6",
+      "operation_key": "model:agent:curate-022d1d02587e42fdb176e6f966ceafd7",
+      "instruction_sha256": "3b84acfa98c82013e10cadbccc21cb1e175bddf77e4705707efc399b3fec14ed",
+      "request_sha256": "3b7cf237056a01ccdb47fb6748c515b67ef16d09e1b49c36254eed99280741c4",
+      "wire_sha256": "5d0abfd1e73e379af48001492d37cd4b2e8bd94942804872a4c138101504149e",
+      "identity_sha256": "16420b1aed6e5d874790c22e129ba13451658588571674ea2a1a43f62ac2c107"
+    },
+    {
+      "policy": "memory-reliability/7",
+      "operation_key": "model:agent:curate-022d1d02587e42fdb176e6f966ceafd7",
+      "instruction_sha256": "4506f86c6a359f8d96c129b31d35afec194b8e883485e13ab300f301faf799c6",
+      "request_sha256": "5dfbcc3917836921d4e877c0f4ddeedb17b1c11f0961b447958f376d7fac69dd",
+      "wire_sha256": "8cd7f768e8e76993bdf572af0494b8eaf6b9768ec01e8e31615dcb51a5e04507",
+      "identity_sha256": "5a29b0b16133a1d399d736a50ab44e1dcda880b1404efff6e9daeb04e10f69b6"
+    }
+  ]
+}

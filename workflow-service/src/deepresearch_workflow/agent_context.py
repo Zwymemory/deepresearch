@@ -20,6 +20,9 @@ def decision_context(state, budget):
     settled decision's identity after a crash before checkpointing.
     """
     records, checks, specs = {}, {}, {}
+    from .project_working_memory import enabled
+    from .project_working_memory import project as working_view
+    compact_originals = enabled(state)
 
     def intern(table, prefix, value):
         identity = prefix + hashlib.sha256(canonical(value).encode()).hexdigest()
@@ -30,7 +33,7 @@ def decision_context(state, budget):
         return {"claim_spec_ref": intern(specs, "spec-", copy.deepcopy(value))}
 
     def record(value):
-        item = copy.deepcopy(value)
+        item = working_view(value) if compact_originals else copy.deepcopy(value)
         # Shared authorization envelope remains server-owned and is never delegated.
         for key in ("tenant_id", "owner_id", "project_id", "run_id", "schema_version"):
             item.pop(key, None)
@@ -53,6 +56,8 @@ def decision_context(state, budget):
             return [project(item) for item in value]
         if not isinstance(value, dict):
             return value
+        if compact_originals:
+            value = working_view(value)
         if value.get("record_type") in {"Claim", "DecisionRecord"}:
             return record(value)
         result = {}
@@ -243,6 +248,23 @@ def decision_context(state, budget):
             ],
         }
     # Build last: interning packet/tasks may add canonical objects.
+    binding = state.get("context_snapshot", {}).get("code_workspace_binding") or {}
+    if binding.get("memory_projection") in {"project-working-memory/1", "project-working-memory/2"}:
+        payload["projection_notes"]["working_memory"] = binding["memory_projection"]
+        if compact_originals:
+            payload["projection_notes"]["source_text"] = (
+                "Quote references identify full current evidence retained "
+                "by evidence_id/hash/offsets. "
+                "B receives full originals; no verdict, scope, gap or counterevidence is omitted. "
+                "Raw B responses remain in the operation ledger/checkpoint, not repeated here."
+            )
+        # Use the same reversible record references as current observations. A
+        # raw duplicate check packet can otherwise consume the entire budget.
+        payload["observation_history"] = [
+            project({key: value for key, value in row.items()
+                     if key not in {"records", "packet", "candidates", "claim_specs"}})
+            for row in state.get("observations", [])
+        ]
     payload["canonical_objects"] = {"claim_specs": specs, "records": records, "checks": checks}
     from .progress_memory import frozen_progress, frozen_recall
 
@@ -258,4 +280,22 @@ def decision_context(state, budget):
     if conversation is not None:
         from .conversation_context import checked_conversation
         payload["conversation_context"] = checked_conversation(conversation)
+    from .personal_memory import frozen_personal
+
+    personal = frozen_personal(state.get("context_snapshot", {}))
+    if personal is not None:
+        payload["personal_memory"] = personal[0]
+    if getattr(budget, "project_engineering", False) is True:
+        from . import project_completion_budget as completion
+        from . import project_research_frontier as frontier
+        from . import project_workspace_navigation as workspace_navigation
+        budget_view = completion.view(state)
+        if budget_view is not None:
+            payload["project_completion_budget"] = budget_view
+        frontier_view = frontier.view(state)
+        if frontier_view is not None:
+            payload["project_research_frontier"] = frontier_view
+        workspace_view = workspace_navigation.view(state)
+        if workspace_view is not None:
+            payload["project_workspace_navigation"] = workspace_view
     return payload

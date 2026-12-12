@@ -90,6 +90,10 @@ public final class JdbcEvidenceStore implements EvidenceStore {
             return record;
         }, g.principal().tenantId(), g.principal().userId(), g.projectId(), g.runId(), type, id).stream().findFirst().orElseThrow(EvidenceException::denied);
     }
+    @Override public boolean fitsCheckRequestStorage(String request) {
+        return Boolean.TRUE.equals(db.queryForObject("SELECT octet_length((?::jsonb)::text) <= ?",
+                Boolean.class, request, EvidenceCapacity.EXPANDED_PAYLOAD_BYTES));
+    }
     @Override public CheckState prepare(EvidenceAuthority.Grant g, String id, String investigation, int round, String parent,
                                         String fingerprint, String hash, JsonNode request) {
         if (round > 0) {

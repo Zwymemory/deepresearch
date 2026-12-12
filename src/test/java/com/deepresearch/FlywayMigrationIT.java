@@ -24,8 +24,23 @@ class FlywayMigrationIT {
             .withUsername("deepresearch")
             .withPassword("deepresearch");
 
+    @Test void upgradesExistingConversationInChronologicalOrderWithoutChangingOriginals() {
+        var admin=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword()));
+        admin.execute("CREATE DATABASE history_upgrade");String url=POSTGRES.getJdbcUrl().replace("/deepresearch","/history_upgrade");
+        Flyway.configure().dataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword()).locations("classpath:db/migration").target("28").load().migrate();
+        var db=new JdbcTemplate(new DriverManagerDataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword()));
+        db.update("INSERT INTO light_conversation_session(session_id,tenant_id,owner_id) VALUES ('old-session','t','u')");
+        for(String id:List.of("newer","older"))db.update("INSERT INTO light_conversation_turn(turn_id,session_id,tenant_id,owner_id,idempotency_key,request_hash,message,status,result,created_at) VALUES (?,'old-session','t','u',?,? ,?,'completed','{\"answer\":\"原文保留\"}',?::timestamptz)",id,id,"0".repeat(64),id,id.equals("older")?"2026-01-01T00:00:00Z":"2026-01-03T00:00:00Z");
+        var before=db.queryForList("SELECT result::text FROM light_conversation_turn ORDER BY turn_id",String.class);
+        Flyway.configure().dataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword()).locations("classpath:db/migration").load().migrate();
+        assertThat(db.queryForList("SELECT turn_id FROM light_conversation_turn ORDER BY turn_seq",String.class)).containsExactly("older","newer");
+        assertThat(db.queryForList("SELECT result::text FROM light_conversation_turn ORDER BY turn_id",String.class)).isEqualTo(before);
+        db.update("INSERT INTO light_conversation_turn(turn_id,session_id,tenant_id,owner_id,idempotency_key,request_hash,message,status) VALUES ('next','old-session','t','u','next',?,'next','executing')","0".repeat(64));
+        assertThat(db.queryForObject("SELECT turn_seq FROM light_conversation_turn WHERE turn_id='next'",Long.class)).isEqualTo(3L);
+    }
+
     @Test
-    void appliesCompleteMigrationChainThroughV26OnCleanDatabase() {
+    void appliesCompleteMigrationChainThroughV33OnCleanDatabase() {
         Flyway flyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .locations("classpath:db/migration")
@@ -40,7 +55,11 @@ class FlywayMigrationIT {
                 SELECT version FROM flyway_schema_history
                 WHERE success ORDER BY installed_rank
                 """, String.class)).containsExactlyElementsOf(
-                List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26"));
+                List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33"));
+        assertThat(db.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'personal_memory_%'",String.class))
+                .containsExactlyInAnyOrder("personal_memory_organization","personal_memory_candidate");
+        assertThat(db.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'research_personal_memory%'",String.class))
+                .containsExactlyInAnyOrder("research_personal_memory","research_personal_memory_revision");
         assertThat(db.queryForList("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema='public' AND table_name IN (

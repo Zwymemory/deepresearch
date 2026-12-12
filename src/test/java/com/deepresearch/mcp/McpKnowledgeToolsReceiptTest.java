@@ -52,6 +52,44 @@ class McpKnowledgeToolsReceiptTest {
         SecurityContextHolder.clearContext();
     }
 
+    @Test void registeredExecutionRequiresScopeAndReplaysTheCompletedReceiptWithoutAProcess() {
+        var executor=mock(com.deepresearch.workflow.RegisteredVerificationService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(tools,"verifications",executor);
+        String spec="{\"profile\":\"cache-key-isolation/1\",\"strategy\":\"query_only\"}";
+        assertThat(tools.runVerification(spec).success()).isFalse();
+        verify(executor,never()).execute(any());
+        verify(executor,never()).execute(any(),any());
+        var scoped=new WorkflowDelegationContext(delegation.principal(),delegation.runId(),delegation.grantId(),delegation.taskId(),delegation.claimToken(),Set.of("run_verification"),delegation.callId());
+        var authentication=new UsernamePasswordAuthenticationToken(scoped.principal(),null,List.of());authentication.setDetails(scoped);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        var cached=new McpToolResponse(true,"OK","run_verification",List.of());
+        when(receipts.begin(scoped,"run_verification",Map.of("requestJson",spec))).thenReturn(
+            new WorkflowMcpReceiptService.BeginResult(WorkflowMcpReceiptService.Action.REPLAY,"fingerprint",cached,null));
+        assertThat(tools.runVerification(spec)).isEqualTo(cached);
+        verify(executor,never()).execute(any());
+        verify(executor,never()).execute(any(),any());
+    }
+
+    @Test void projectReceiptsPreserveExactJsonWhitespaceAndReturnRecoverableErrorCodes() {
+        var executor=mock(com.deepresearch.workflow.RegisteredVerificationService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(tools,"verifications",executor);
+        var scoped=new WorkflowDelegationContext(delegation.principal(),delegation.runId(),delegation.grantId(),
+                delegation.taskId(),delegation.claimToken(),Set.of("run_verification"),delegation.callId());
+        var authentication=new UsernamePasswordAuthenticationToken(scoped.principal(),null,List.of());
+        authentication.setDetails(scoped);SecurityContextHolder.getContext().setAuthentication(authentication);
+        String request="{\"profile\":\"project-workspace/1\",\"workspace\":\"project\",\"operation\":\"read\"}";
+        when(receipts.begin(any(),any(),any())).thenReturn(new WorkflowMcpReceiptService.BeginResult(
+                WorkflowMcpReceiptService.Action.EXECUTE,"fingerprint",null,null));
+        when(receipts.complete(any(),any(),any(),any())).thenReturn(true);
+        String original="{\"content\":\"    keep  indentation\\n    keep  double spaces\"}";
+        when(executor.execute(request,scoped)).thenReturn(new com.deepresearch.workflow.RegisteredVerificationService.Result(
+                "verify-00000000-0000-0000-0000-000000000000",original,"真实项目工程操作回执（非测试结论）"));
+        assertThat(tools.runVerification(request).evidence().get(0).excerpt()).isEqualTo(original);
+        when(executor.execute(request,scoped)).thenThrow(new IllegalArgumentException("PROJECT_PATCH_STALE"));
+        var failed=tools.runVerification(request);
+        assertThat(failed.success()).isFalse();assertThat(failed.code()).isEqualTo("PROJECT_PATCH_STALE");
+    }
+
     @Test
     void completedReceiptIsReturnedWithoutRepeatingReadOnlyTool() {
         McpToolResponse cached = new McpToolResponse(true, "OK", "kb_search", List.of(

@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 import os
+import traceback
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -30,6 +31,10 @@ from deepresearch_workflow.evidence_client import HttpEvidenceBackend
 from deepresearch_workflow.ports import RepositoryEventSink
 from deepresearch_workflow.repository import PostgresWorkflowRepository
 
+RELIABILITY_MODES = {"obligations-reliability", "obligations-reliability7",
+                     "obligations-reliability8", "obligations-reliability9",
+                     "obligations-reliability10"}
+
 
 class Tokens:
     def __init__(self, header):
@@ -44,8 +49,32 @@ class Verifier:
         self.cfg, self.calls = cfg, []
 
     async def invoke(self, request):
+        try:
+            return await self.controlled_invoke(request)
+        except Exception as failure:
+            frame = traceback.extract_tb(failure.__traceback__)[-1]
+            print(json.dumps({"controlled_verifier_error": {
+                "type": type(failure).__name__, "line": frame.lineno}}), flush=True)
+            raise
+
+    async def controlled_invoke(self, request):
         self.calls.append(request)
         cfg = self.cfg
+        if cfg["mode"] == "obligations-reliability8" and request.name == "AgentDecision":
+            assert request.request_binding["memory_reliability_policy"] == "memory-reliability/8"
+            if not request.payload.get("original_requirements"):
+                assert request.request_binding["planning_scope_policy"] == "requested-goals-only/1"
+                assert request.payload["current_work_summary"]["goal_minimality"][
+                    "trusted_as_evidence"] is False
+        if (cfg["mode"] in {"obligations-reliability9", "obligations-reliability10"}
+                and request.name == "AgentDecision"):
+            assert request.request_binding["memory_reliability_policy"] == (
+                "memory-reliability/10" if cfg["mode"] == "obligations-reliability10"
+                else "memory-reliability/9")
+            if not request.payload.get("original_requirements"):
+                assert request.request_binding["requirement_text_policy"] == (
+                    "question-span-literal/1")
+                assert request.request_binding["planning_scope_policy"] == "requested-goals-only/2"
         if (
             request.name == "AgentDecision"
             and self.cfg["mode"].startswith("obligations-auto")
@@ -114,6 +143,53 @@ class Verifier:
                         for c in task["criteria"]
                     ],
                 }
+        elif (request.name == "AgentDecision" and cfg["mode"] in RELIABILITY_MODES
+              and request.payload.get("original_requirements")):
+            fields = {"planner_contract": PLANNER_VERSION, "claims_contract": CLAIMS_VERSION,
+                      "continuation_contract": CONTINUATION_VERSION,
+                      "requirements_ref": request.payload["original_requirements"][
+                          "manifest_sha256"]}
+            bindings = {b["criterion_id"]: b["requirement_id"]
+                        for b in request.payload["requirement_bindings"]}
+            task = request.payload["tasks"][0]
+            texts = ["Document version is 2.0. Unrequested billing is conservatively estimated.",
+                     "Version 2.0 allows 100 requests per minute. Renewal failure proves expiry."]
+            claims = [{"text": text, "criterion_id": c["criterion_id"],
+                       "requirement_id": bindings[c["criterion_id"]]}
+                      for text, c in zip(texts, task["criteria"], strict=True)]
+            first = sum(r.name == "AgentDecision" for r in self.calls) == 2
+            value = {**fields, "action": "check_claims", "task_id": task["task_id"],
+                     "claims": claims * 3 if first else claims,
+                     "reason": "Controlled overbound draft then one format repair"}
+            assert request.max_output_tokens == 2048
+            assert request.result_schema["properties"]["claims"]["maxItems"] == 4
+        elif request.name == "ClaimDraftCuration":
+            assert cfg["mode"] in RELIABILITY_MODES
+            assert request.max_output_tokens == 1024
+            assert "current_originals" in request.payload
+            value = {"claims": {"0": "Document version is 2.0.",
+                                "1": "Version 2.0 allows 100 requests per minute."},
+                     "removed_optional_parts": {"0": ["Unrequested billing estimate"],
+                                                "1": ["Unsupported inverse implication"]},
+                     "still_required_gaps": {"0": [], "1": []}}
+            if cfg["mode"] in {"obligations-reliability9", "obligations-reliability10"}:
+                assert all("claim" not in d and "text" not in d for d in request.payload["drafts"])
+                assert all("required_question" in d and "claim_scope" in d
+                           for d in request.payload["drafts"])
+                value["removed_optional_parts"] = {"0": [], "1": []}
+            if cfg["mode"] == "obligations-reliability10":
+                assert set(request.result_schema["properties"]) == {"claims"}
+                value = {"claims": value["claims"]}
+        elif (request.name == "AgentDecision" and cfg["mode"] == "obligations-reference"
+              and request.payload.get("original_requirements")):
+            retry, = request.payload["current_work_summary"]["retry_investigations"]
+            value = {"planner_contract": PLANNER_VERSION, "claims_contract": CLAIMS_VERSION,
+                     "continuation_contract": CONTINUATION_VERSION,
+                     "requirements_ref": request.payload["original_requirements"][
+                         "manifest_sha256"],
+                     "action": "check_claims", "task_id": retry["task_id"],
+                     "investigation_id": retry["investigation_id"], "claims": [],
+                     "criterion_bindings": [], "reason": "Retry the exact native claim group"}
         elif request.name == "AgentDecision":
             units = question_segments(cfg["objective"])["segments"]
             unknown = {
@@ -164,9 +240,21 @@ class Verifier:
         else:
             assert (
                 request.name == "EvidenceCheck"
-                and request.payload["protocol_version"] == "evidence-check/3"
+                and request.payload["protocol_version"] == (
+                    "evidence-check/4" if cfg["mode"].startswith("obligations-capacity-")
+                    else "evidence-check/3")
             )
             assert request.payload["original_context"]["question"] == cfg["objective"]
+            if cfg["mode"].startswith("obligations-capacity-"):
+                assert len(request.payload["evidence"]) == cfg["source_count"]
+                if sum(r.name == "EvidenceCheck" for r in self.calls) == 2:
+                    assert len(request.payload["prior_relations"]) == (
+                        cfg["source_count"] if cfg["mode"].endswith("-uncovered")
+                        else 2 * cfg["source_count"])
+                    if not cfg["mode"].endswith("-uncovered"):
+                        assert any(
+                            p["relation"] == "refutes" for p in request.payload["prior_relations"]
+                        )
             async with httpx.AsyncClient() as viewer:
                 pending = await viewer.get(
                     cfg["url"] + "/api/research/workflows/" + cfg["run"] + "/evidence",
@@ -175,6 +263,9 @@ class Verifier:
             assert pending.status_code == 200, pending.text
             assert pending.json()["availability"] == "RECORDED_INCOMPLETE"
             assert any(c["status"] == "AWAITING_MODEL" for c in pending.json()["checks"])
+            relabel_prior = (cfg["mode"].startswith("obligations-capacity-")
+                             and not cfg["mode"].endswith("-uncovered")
+                             and sum(r.name == "EvidenceCheck" for r in self.calls) == 2)
             proposals = []
             for claim in request.payload["claims"]:
                 answer = "answers"
@@ -182,6 +273,9 @@ class Verifier:
                     answer = "irrelevant"
                 elif cfg["mode"] == "obligations-absence":
                     answer = "absence_only"
+                elif (cfg["mode"].endswith("-uncovered")
+                      and "per minute" in claim["text"]):
+                    answer = "unresolved"
                 proposals.append(
                     {
                         "claim_id": claim["claim_id"],
@@ -190,7 +284,14 @@ class Verifier:
                         "relations": [
                             {
                                 "evidence_id": e["evidence_id"],
-                                "relation": "supports",
+                                "relation": "refutes"
+                                if (
+                                    cfg["mode"].startswith("obligations-capacity-")
+                                    and not relabel_prior
+                                    and e["source"]["source_id"] == "source-capacity-5"
+                                    and "per minute" in claim["text"]
+                                )
+                                else "supports",
                                 "quote": original_quote(e),
                                 "reason": ("Controlled exact original assessment. " * 20)
                                 if cfg["mode"] == "obligations-auto-mixed"
@@ -198,6 +299,11 @@ class Verifier:
                                 "source_alignment": "wrong_source"
                                 if cfg["mode"] == "obligations-source"
                                 or e["source"]["source_id"] == "source-managed-wrong"
+                                or (
+                                    relabel_prior
+                                    and e["source"]["source_id"] == "source-capacity-5"
+                                    and "per minute" in claim["text"]
+                                )
                                 else "qualifies",
                             }
                             for e in request.payload["evidence"]
@@ -218,6 +324,15 @@ class Verifier:
             }
         if request.name == "EvidenceCheck":
             value = check_wire(value, request.payload)
+            if cfg["mode"] in {"obligations-reference", *RELIABILITY_MODES}:
+                first = sum(r.name == "EvidenceCheck" for r in self.calls) == 1
+                value["factual_coverage"] = {
+                    identity: {"status": "partial" if first and cfg["mode"] ==
+                               "obligations-reference" else "complete",
+                               "unverified_parts": ["Controlled initial assessment pending"]
+                               if first and cfg["mode"] == "obligations-reference" else []}
+                    for identity in value["claims"]
+                }
         if request.name == "EvidenceCheck" and cfg["mode"] == "obligations-auto-mixed":
             assert request.max_output_tokens == 4096 and len(json.dumps(value)) > 4096
             return ModelResult(value=value, input_tokens=30, output_tokens=1536)
@@ -226,6 +341,15 @@ class Verifier:
 
 class BoundaryBackend(HttpEvidenceBackend):
     async def check(self, state, task, call_id, claims, gateway):
+        try:
+            return await self.controlled_check(state, task, call_id, claims, gateway)
+        except Exception as failure:
+            frame = traceback.extract_tb(failure.__traceback__)[-1]
+            print(json.dumps({"controlled_backend_error": {
+                "type": type(failure).__name__, "line": frame.lineno}}), flush=True)
+            raise
+
+    async def controlled_check(self, state, task, call_id, claims, gateway):
         refs = [
             {k: p[k] for k in ("requirement_id", "criterion_id")} for p in state["claim_references"]
         ]
@@ -256,6 +380,7 @@ class BoundaryBackend(HttpEvidenceBackend):
         duplicate["claim_references"][1] = duplicate["claim_references"][0]
         variants.append((duplicate, "REQUIREMENT_CLAIM_REFERENCE_INVALID"))
         for variant, expected in variants:
+            self.negative_prepares = getattr(self, "negative_prepares", 0) + 1
             rejection = await self.post("/internal/agent/evidence/checks/prepare", variant)
             assert rejection.get("errorCode") == expected, rejection
         return await super().check(state, task, call_id, claims, gateway)
@@ -384,6 +509,68 @@ async def autonomous(repo, client, cfg):
     )
 
 
+async def capacity_retries(graph, state, cfg, action_step):
+    """Exercise immutable contrary lineage and durable overflow through real native HTTP."""
+    original_ids = {e["source"]["source_id"]: e["evidence_id"] for e in state["evidence"]}
+    assert state.get("packet", {}).get("check_id"), [
+        o.get("errorCode") for o in state["observations"]
+    ]
+    first_check = state["packet"]["check_id"]
+    investigation = state["packet"]["investigation_id"]
+    retry = copy.deepcopy(state["decision"])
+    retry.update(
+        investigation_id=investigation,
+        evidence_ids=[original_ids["source-managed"]],
+        reason="Retry a selected support while native B retains all prior contrary originals",
+    )
+    action_step += 1
+    state.update(decision_steps=action_step, action_sequence=action_step, decision=retry)
+    state.update(await graph.act(state))
+    assert state["packet"]["check_id"] != first_check, [
+        o.get("errorCode") for o in state["observations"]
+    ]
+    assert len(state["packet"]["required_evidence_ids"]) == cfg["source_count"]
+    assert original_ids["source-capacity-5"] in state["packet"]["required_evidence_ids"]
+    assert state["packet"]["dispute_round"] == 1
+    assert state["tasks"][0]["status"] == "blocked"
+    rate = next(row for row in state["packet"]["records"]
+                if row["record_type"] == "Claim" and "per minute" in row["text"])
+    assert rate["decision_status"] == (
+        "insufficient" if cfg["mode"].endswith("-uncovered") else "contested")
+    assert any(link["evidence_id"] == original_ids["source-capacity-5"]
+               and link["relation"] == "refutes" for link in rate["evidence_links"])
+    if cfg["source_count"] == 8:
+        action_step += 1
+        state.update(decision_steps=action_step, action_sequence=action_step,
+                     decision={k: v for k, v in retry.items()
+                               if k not in {"claims", "criterion_bindings", "evidence_ids",
+                                            "investigation_id"}})
+        state["decision"].update(
+            action="read_source",
+            source_id="source-capacity-9",
+            reason="Read the ninth distinct original without resetting the investigation",
+        )
+        state.update(await graph.act(state))
+        assert len(state["evidence"]) == 9, [o.get("errorCode") for o in state["observations"]]
+        ninth = next(e["evidence_id"] for e in state["evidence"]
+                     if e["source"]["source_id"] == "source-capacity-9")
+        for selected in (ninth, original_ids["source-managed"]):
+            action_step += 1
+            state.update(
+                decision_steps=action_step,
+                action_sequence=action_step,
+                decision={
+                    **retry,
+                    "evidence_ids": [selected],
+                    "reason": "Native cumulative capacity cannot be cleared by a later subset",
+                },
+            )
+            state.update(await graph.act(state))
+            assert state["observations"][-1]["errorCode"] == "EVIDENCE_CAPACITY_EXCEEDED"
+            assert state["packet"]["dispute_round"] == 1
+            assert state["tasks"][0]["status"] == "blocked"
+
+
 async def main():
     cfg = json.loads(await Path(os.environ["COMPLETION_TEST_CONFIG"]).read_text())
     repo = PostgresWorkflowRepository(os.environ["TEST_AGENT_DATABASE_URL"])
@@ -414,6 +601,24 @@ async def main():
                 "requested_scopes": ["kb_search", "read_source", "check_claims"],
                 "deadline_at": (datetime.now(UTC) + timedelta(seconds=150)).isoformat(),
             }
+            capacity = cfg["mode"].startswith("obligations-capacity-")
+            if capacity:
+                # The real worker receives this immutable native snapshot with
+                # its claimed run. This direct graph probe must pass it too.
+                state["context_snapshot"] = {"code_workspace_binding": {
+                    "evidence_selection_policy": "project-check-sources/2",
+                    "evidence_capacity_policy": "project-evidence-capacity/1"}}
+            elif cfg["mode"] == "obligations-reference":
+                state["context_snapshot"] = {"memory_reliability_policy": "memory-reliability/5"}
+            elif cfg["mode"] in RELIABILITY_MODES:
+                state["context_snapshot"] = {
+                    "memory_reliability_policy": "memory-reliability/10"
+                    if cfg["mode"] == "obligations-reliability10" else "memory-reliability/9"
+                    if cfg["mode"] == "obligations-reliability9" else "memory-reliability/8"
+                    if cfg["mode"] == "obligations-reliability8" else "memory-reliability/7"
+                    if cfg["mode"] == "obligations-reliability7" else "memory-reliability/6",
+                    "project_summary_policy": {"projection_encoding": "shared-context-values/1"},
+                }
             state.update(await graph.initialize(state))
             state["tasks"] = [
                 AgentTask(
@@ -424,6 +629,9 @@ async def main():
                 ).model_dump(mode="json")
             ]
             state["candidates"] = [{"source_id": "source-managed"}]
+            if capacity:
+                state["candidates"] += [{"source_id": "source-capacity-" + str(i)}
+                                        for i in range(2, 10)]
             ensure_criteria(state["run_id"], state["tasks"])
             state.update(await graph.decide(state))
             drafts = [
@@ -432,6 +640,11 @@ async def main():
             ]
             manifest = freeze_requirements(state["run_id"], state["question"], drafts)
             criteria = {c["text"]: c["criterion_id"] for c in state["tasks"][0]["criteria"]}
+            if cfg["mode"] in {"obligations-reliability9", "obligations-reliability10"}:
+                # Explicit existing-task associations retain the original reference
+                # order; the /9 manifest text comes from raw obligation-only refs.
+                criteria = {d["text"]: c["criterion_id"] for d, c in zip(
+                    drafts, state["tasks"][0]["criteria"], strict=True)}
             associations = bind_requirements(
                 manifest,
                 state["tasks"],
@@ -458,6 +671,30 @@ async def main():
             )
             state.update(await graph.act(state))
             assert state["evidence"]
+            action_step = 2
+            if capacity:
+                for i in range(2, cfg["source_count"] + 1):
+                    state.update(
+                        decision_steps=action_step,
+                        action_sequence=action_step,
+                        decision={
+                            "planner_contract": PLANNER_VERSION,
+                            "claims_contract": CLAIMS_VERSION,
+                            "continuation_contract": CONTINUATION_VERSION,
+                            "requirements_ref": manifest["manifest_sha256"],
+                            "action": "read_source",
+                            "task_id": "task-main",
+                            "source_id": "source-capacity-" + str(i),
+                            "reason": (
+                                "Read a distinct authorized original including counterevidence"
+                            ),
+                        },
+                    )
+                    state.update(await graph.act(state))
+                    action_step += 1
+                assert len(state["evidence"]) == cfg["source_count"], [
+                    o.get("errorCode") for o in state["observations"]
+                ]
             by_criterion = {b["criterion_id"]: b["requirement_id"] for b in associations}
             texts = ["Document version is 2.0.", "Version 2.0 allows 100 requests per minute."]
             if cfg["mode"] == "obligations-irrelevant":
@@ -468,8 +705,8 @@ async def main():
                     "The source does not mention unrelated transfer rules.",
                 ]
             state.update(
-                decision_steps=2,
-                action_sequence=2,
+                decision_steps=action_step,
+                action_sequence=action_step,
                 decision={
                     "planner_contract": PLANNER_VERSION,
                     "claims_contract": CLAIMS_VERSION,
@@ -488,19 +725,73 @@ async def main():
                     "reason": "Controlled referenced claims without copied immutable scopes",
                 },
             )
+            if cfg["mode"] in RELIABILITY_MODES:
+                state.update(await graph.decide(state))
+                assert len(state["decision"]["claims"]) == 2
+                assert "conservatively estimated" in state["decision"]["claims"][0]["text"]
+                before_curation = copy.deepcopy(state)
             state.update(await graph.act(state))
+            if capacity:
+                await capacity_retries(graph, state, cfg, action_step)
+                action_step = state["decision_steps"] + 1
+            if cfg["mode"] in RELIABILITY_MODES:
+                assert state["tasks"][0]["status"] == "done", state["observations"]
+                assert all("Renewal failure" not in c["expected_claim"]["text"]
+                           and "billing" not in c["expected_claim"]["text"]
+                           for c in state["tasks"][0]["criteria"])
+                calls = len(model.calls)
+                # Native frozen criteria are now ahead of this simulated old
+                # checkpoint. Replay only the exact settled curation receipt.
+                resumed = await graph.act(before_curation)
+                assert resumed["tasks"][0]["status"] == "done", resumed
+                assert len(model.calls) == calls
+            if cfg["mode"] == "obligations-reference":
+                assert state["tasks"][0]["status"] == "blocked"
+                before = copy.deepcopy(state)
+                selected = await graph.decide(state)
+                assert selected["decision"]["claims"] == []
+                async with repo.pool.connection() as conn:
+                    cursor = await conn.execute("""SELECT safe_result FROM agent_research_operation
+                        WHERE run_id=%s AND operation_key=%s""",
+                        (state["run_id"], "model:agent:decision-3"))
+                    receipt = (await cursor.fetchone())["safe_result"]
+                assert json.loads(receipt["request_binding"]["planner_declaration"])["claims"] == []
+                assert len(receipt["value"]["claims"]) == 2
+                calls = len(model.calls)
+                assert (await graph.decide(before))["decision"] == selected["decision"]
+                assert len(model.calls) == calls
+                state.update(selected)
+                state.update(await graph.act(state))
+                assert state["tasks"][0]["status"] == "done", state["observations"]
             expected = (
-                "SUCCEEDED" if cfg["mode"] == "obligations-complete" else "INSUFFICIENT_EVIDENCE"
+                "SUCCEEDED" if cfg["mode"] in {
+                    "obligations-complete", "obligations-reference", *RELIABILITY_MODES}
+                else "INSUFFICIENT_EVIDENCE"
             )
             assert (state["tasks"][0]["status"] == "done") == (expected == "SUCCEEDED"), state[
                 "observations"
             ]
-            assert len(model.calls) == 2
-            assert model.calls[0].max_output_tokens == 1024
-            assert model.calls[1].max_output_tokens == 4096
+            assert len(model.calls) == (
+                3
+                if capacity
+                else 5
+                if cfg["mode"] in RELIABILITY_MODES
+                else 4
+                if cfg["mode"] == "obligations-reference"
+                else 2
+            )
+            if cfg["mode"] in RELIABILITY_MODES:
+                assert [r.name for r in model.calls] == ["AgentDecision", "AgentDecision",
+                    "AgentDecision", "ClaimDraftCuration", "EvidenceCheck"]
+                assert all(r.max_output_tokens == 2048 for r in model.calls[:3])
+            else:
+                assert model.calls[0].max_output_tokens == 1024
+                assert model.calls[1].max_output_tokens == 4096
             state.update(
-                decision_steps=3,
-                action_sequence=3,
+                decision_steps=action_step if capacity else 4 if cfg["mode"] in {
+                    "obligations-reference", *RELIABILITY_MODES} else 3,
+                action_sequence=action_step if capacity else 4 if cfg["mode"] in {
+                    "obligations-reference", *RELIABILITY_MODES} else 3,
                 decision={
                     "planner_contract": PLANNER_VERSION,
                     "claims_contract": CLAIMS_VERSION,
@@ -524,7 +815,7 @@ async def main():
                         "mode": cfg["mode"],
                         "terminal": expected,
                         "model_calls": len(model.calls),
-                        "native_negative_prepares": 5,
+                        "native_negative_prepares": graph.evidence.negative_prepares,
                     }
                 )
             )

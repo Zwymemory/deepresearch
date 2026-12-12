@@ -425,3 +425,16 @@ async def test_agent_engine_admits_all_budgeted_compress_decide_act_cycles():
     await runner.run_claimed(run)
     assert calls == list(range(1, 17))
     assert runner.last_error_code is None
+
+
+def test_engineering_worker_caps_are_separate_and_never_raise_ordinary_budgets():
+    from deepresearch_workflow.domain import AgentRunBudget
+    runner = WorkflowRunner(repository=FakeRepository(), control_plane=FakeControlPlane(),
+                            graph_factory=lambda *_: None,
+                            settings=Settings(runner_enabled=False, model_provider="disabled"))
+    engineering = AgentRunBudget(runtime="agent", projectEngineering=True, maxModelCalls=64,
+                                 maxToolCalls=48, maxDecisionSteps=56, deadlineSeconds=900)
+    assert runner._effective_budget(engineering).max_tool_calls == 48
+    ordinary = AgentRunBudget(runtime="agent", maxModelCalls=24, maxToolCalls=16)
+    assert runner._effective_budget(ordinary).max_tool_calls == 16
+    assert runner._effective_budget(ordinary).max_model_calls == 24

@@ -1,5 +1,51 @@
 """Fixed validation metadata vocabulary; never exception messages or model content."""
 
+import re
+
+_INTERNAL_TYPES = frozenset({
+    'ValueError', 'TypeError', 'KeyError', 'IndexError', 'AttributeError', 'NameError',
+    'RuntimeError', 'AssertionError', 'OverflowError', 'ZeroDivisionError', 'OtherException',
+})
+_INTERNAL_FILES = frozenset({
+    'agent_runtime.py', 'agent_budget.py', 'project_action.py', 'agent_obligations.py',
+    'agent_requirements.py', 'agent_question_segments.py', 'agent_model.py', 'agent_draft.py',
+})
+
+
+def internal_failure_diagnostic(error):
+    """Record code location/type only; never str(error), arguments, source text or locals."""
+    name = type(error).__name__
+    value = {'version': 'agent-internal-diagnostic/1',
+             'exception_type': name if name in _INTERNAL_TYPES else 'OtherException'}
+    trace = error.__traceback__
+    while trace is not None:
+        code = trace.tb_frame.f_code
+        file = code.co_filename.replace('\\', '/').rsplit('/', 1)[-1]
+        if file in _INTERNAL_FILES and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,63}', code.co_name):
+            value['location'] = {'file': file, 'function': code.co_name, 'line': trace.tb_lineno}
+        trace = trace.tb_next
+    return safe_internal_diagnostic(value)
+
+
+def safe_internal_diagnostic(value):
+    if (type(value) is not dict or set(value) - {'version', 'exception_type', 'location'}
+            or value.get('version') != 'agent-internal-diagnostic/1'
+            or type(value.get('exception_type')) is not str
+            or value.get('exception_type') not in _INTERNAL_TYPES):
+        return None
+    result = {'version': value['version'], 'exception_type': value['exception_type']}
+    if 'location' in value:
+        location = value['location']
+        if (type(location) is not dict or set(location) != {'file', 'function', 'line'}
+                or type(location.get('file')) is not str
+                or location.get('file') not in _INTERNAL_FILES
+                or type(location.get('function')) is not str
+                or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,63}', location['function'])
+                or type(location.get('line')) is not int or not 1 <= location['line'] <= 1000000):
+            return None
+        result['location'] = dict(location)
+    return result
+
 REQUIREMENT_ERROR_CODES = frozenset(
     {
         "REQUIREMENTS_CHANGED",

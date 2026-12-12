@@ -20,7 +20,7 @@ import static org.springframework.http.HttpStatus.*;
 /** Project-scoped extractive learning episodes, derived from originals, never factual evidence. */
 @Service
 public class LearningNotesService {
-    static final int CONTEXT_BYTES=32768, NOTE_BYTES=8192, CANDIDATE_LIMIT=100;
+    static final int CONTEXT_BYTES=32768, NOTE_BYTES=8192, CANDIDATE_LIMIT=100, MAX_QUERY_CHARS=500;
     private final JdbcTemplate db;
     private final UserContextService users;
     private final ResearchProgressRepository progress;
@@ -84,12 +84,14 @@ public class LearningNotesService {
         String topic=old.isEmpty()?null:(String)old.get(0).get("topic_id");
         String question=(String)source.get("question");
         if(topic==null) {
+            var topicParameters=new ArrayList<Object>(List.of(project,source.get("tenant_id"),source.get("owner_id")));
+            String topicRank=rankExpression("lower(t.title)",question,topicParameters);
             var topics=db.queryForList("""
                 SELECT t.topic_id,t.title,max(e.source_created_at) AS last_at
                 FROM research_learning_topic t JOIN research_learning_entry e USING(topic_id)
                 WHERE t.project_id=? AND t.tenant_id=? AND t.owner_id=? AND NOT t.deleted
-                GROUP BY t.topic_id ORDER BY last_at DESC LIMIT 30
-                """,project,source.get("tenant_id"),source.get("owner_id"));
+                GROUP BY t.topic_id
+                """+" ORDER BY ("+topicRank+") DESC,last_at DESC LIMIT 30",topicParameters.toArray());
             int best=2;
             for(var candidate:topics) {
                 int score=LearningNoteText.score(question,(String)candidate.get("title"));
@@ -98,8 +100,9 @@ public class LearningNotesService {
             if(topic==null && LearningNoteText.followup(question)) {
                 var frozen=parse((String)source.get("context")).path("conversation_context").path("learning_notes");
                 String previous=frozen.path("topic_id").asText();
-                if(topics.stream().anyMatch(t->previous.equals(t.get("topic_id")))) topic=previous;
-                else if(!topics.isEmpty()) topic=(String)topics.get(0).get("topic_id");
+                if(!previous.isBlank() && !db.queryForList("SELECT topic_id FROM research_learning_topic WHERE topic_id=? AND project_id=? AND tenant_id=? AND owner_id=? AND NOT deleted",
+                        previous,project,source.get("tenant_id"),source.get("owner_id")).isEmpty()) topic=previous;
+                else if(!topics.isEmpty()) topic=(String)topics.stream().max(Comparator.comparing(t->timestamp(t.get("last_at")))).orElseThrow().get("topic_id");
             }
             if(topic==null) {
                 topic="learn-"+UUID.randomUUID();
@@ -122,12 +125,47 @@ public class LearningNotesService {
                 "status",source.get("status"),"correction",parse((String)source.get("progress")).path("user_correction").asText(""))));
     }
     private List<Map<String,Object>> entries(String project,AuthPrincipal principal) {
+        return entries(project,principal,"",null,CANDIDATE_LIMIT,0,false);
+    }
+    /** Rank the archive before applying its bounded materialization window. */
+    private List<Map<String,Object>> entries(String project,AuthPrincipal principal,String query,String topic,int limit,int offset,boolean exercise) {
+        return entries(project,principal,query,topic,limit,offset,exercise,false);
+    }
+    private List<Map<String,Object>> entries(String project,AuthPrincipal principal,String query,String topic,int limit,int offset,boolean exercise,boolean matchingOnly) {
+        var parameters=new ArrayList<Object>(List.of(project,principal.tenantId(),principal.userId()));
+        String where="";
+        if(topic!=null) {where=" AND e.topic_id=?";parameters.add(topic);}
+        String material="lower(t.title||' '||COALESCE(e.payload->>'question','')||' '||COALESCE(w.final_response->>'answer',''))";
+        if(matchingOnly && !query.isBlank()) where+=" AND ("+rankExpression(material,query,parameters)+")>0";
+        String rank=rankExpression(material,query,parameters);
+        if(exercise) rank="(CASE WHEN e.payload->>'has_exercise'='true' THEN 1000 ELSE 0 END)+("+rank+")";
+        parameters.add(limit);parameters.add(offset);
         var stored=db.queryForList("""
             SELECT e.run_id,e.topic_id,e.source_sha256,e.payload::text AS payload,t.title,t.correction,t.revision,
               e.source_created_at FROM research_learning_entry e JOIN research_learning_topic t USING(topic_id)
+              JOIN agent_workflow_run w ON w.run_id=e.run_id
             WHERE e.project_id=? AND e.tenant_id=? AND e.owner_id=? AND NOT t.deleted
-            ORDER BY e.source_created_at DESC,e.run_id DESC LIMIT 100
-            """,project,principal.tenantId(),principal.userId());
+            """+where+" ORDER BY ("+rank+") DESC,e.source_created_at DESC,e.run_id DESC LIMIT ? OFFSET ?",parameters.toArray());
+        return verifiedEntries(project,principal,stored);
+    }
+    private static String rankExpression(String material,String query,List<Object> parameters) {
+        var rank=new ArrayList<String>();
+        for(var term:LearningNoteText.terms(query).stream().limit(24).toList()) {
+            rank.add("CASE WHEN "+material+" LIKE ? ESCAPE '!' THEN "+(term.matches("[a-z].*")?4:1)+" ELSE 0 END");
+            parameters.add("%"+term.replace("!","!!").replace("_","!_").replace("%","!%")+"%");
+        }
+        return rank.isEmpty()?"0::integer":String.join("+",rank);
+    }
+    /** Exact source lookup is independent of the moving candidate window. */
+    private List<Map<String,Object>> entry(String project,AuthPrincipal principal,String run) {
+        var stored=db.queryForList("""
+            SELECT e.run_id,e.topic_id,e.source_sha256,e.payload::text AS payload,t.title,t.correction,t.revision,e.source_created_at
+            FROM research_learning_entry e JOIN research_learning_topic t USING(topic_id)
+            WHERE e.run_id=? AND e.project_id=? AND e.tenant_id=? AND e.owner_id=? AND NOT t.deleted
+            """,run,project,principal.tenantId(),principal.userId());
+        return verifiedEntries(project,principal,stored);
+    }
+    private List<Map<String,Object>> verifiedEntries(String project,AuthPrincipal principal,List<Map<String,Object>> stored) {
         var result=new ArrayList<Map<String,Object>>();
         for(var row:stored) {
             var source=db.queryForList(SOURCES+" AND w.run_id=? AND a.project_id=? AND a.tenant_id=? AND a.owner_id=?",
@@ -138,13 +176,27 @@ public class LearningNotesService {
         return result;
     }
     @Transactional(readOnly=true)
-    public JsonNode list(String project) {
+    public JsonNode list(String project) {return list(project,"",null,CANDIDATE_LIMIT,0);}
+    /** Additive archive search/pagination; the default response remains backward-compatible. */
+    @Transactional(readOnly=true)
+    public JsonNode list(String project,String query,String topic,int limit,int offset) {
+        if(query==null) query="";
+        if(query.codePointCount(0,query.length())>MAX_QUERY_CHARS || limit<1 || limit>CANDIDATE_LIMIT || offset<0 || offset>50000)
+            throw new ResponseStatusException(BAD_REQUEST,"学习记忆查询最多500字，每页1–100条，偏移最多50000条");
         var p=users.currentPrincipalRequired();progress.requireProject(project,p);
+        var candidates=entries(project,p,query,topic,limit+1,offset,false,true);
+        boolean more=candidates.size()>limit;
+        if(more) candidates=candidates.subList(0,limit);
         var grouped=new LinkedHashMap<String,List<Map<String,Object>>>();
-        for(var row:entries(project,p)) grouped.computeIfAbsent((String)row.get("topic_id"),k->new ArrayList<>()).add(row);
+        for(var row:candidates) {
+            if(!query.isBlank() && LearningNoteText.score(query,Objects.toString(row.get("title"),"")+" "+
+                    parse((String)row.get("payload")).path("question").asText()+" "+sourceOf(row).get("answer"))==0) continue;
+            grouped.computeIfAbsent((String)row.get("topic_id"),k->new ArrayList<>()).add(row);
+        }
         var items=JSON.createArrayNode();grouped.values().forEach(rows->items.add(topicView(project,rows)));
         return object("schema_version","learning-notes-view/1","project_id",project,"items",items,
-                "candidate_limit",CANDIDATE_LIMIT,"summary_method","source-excerpts/1","trusted_as_evidence",false);
+                "candidate_limit",CANDIDATE_LIMIT,"summary_method","source-excerpts/1","trusted_as_evidence",false,
+                "query",query,"topic_id",topic,"limit",limit,"offset",offset,"has_more",more,"next_offset",more?offset+limit:null);
     }
     private JsonNode topicView(String project,List<Map<String,Object>> rows) {
         var first=rows.get(0);var history=JSON.createArrayNode();var discussion=JSON.createArrayNode();
@@ -176,7 +228,7 @@ public class LearningNotesService {
     @Transactional(readOnly=true)
     public JsonNode source(String project,String run) {
         var p=users.currentPrincipalRequired();progress.requireProject(project,p);
-        var matching=entries(project,p).stream().filter(r->run.equals(r.get("run_id"))).findFirst().orElseThrow(()->new ResponseStatusException(NOT_FOUND));
+        var matching=entry(project,p,run).stream().findFirst().orElseThrow(()->new ResponseStatusException(NOT_FOUND));
         var original=sourceOf(matching);
         return object("run_id",run,"question",original.get("question"),"answer",original.get("answer"),
                 "answer_sha256",sha((String)original.get("answer")),"trusted_as_evidence",false);
@@ -198,21 +250,27 @@ public class LearningNotesService {
     }
     /** Freeze one relevant topic and at most two original reports; the archive is not the prompt. */
     JsonNode freeze(String project,String session,String question,AuthPrincipal principal) {
-        var rows=entries(project,principal);
+        boolean exercise=LearningNoteText.exercise(question)||question.contains("这道题")||question.contains("那道题")||question.matches("(?s).*第[一二三四五六七八九十0-9]+[题问].*");
+        var rows=entries(project,principal,question,null,CANDIDATE_LIMIT,0,false);
         if(rows.isEmpty()) return null;
         String selected=null;int best=2;
         for(var row:rows) {
             int score=LearningNoteText.score(question,(String)row.get("title"));
             score=Math.max(score,LearningNoteText.score(question,parse((String)row.get("payload")).path("question").asText()));
+            // Named classes and exercise terms may occur only in the original answer.
+            score=Math.max(score,LearningNoteText.score(question,Objects.toString(sourceOf(row).get("answer"),"")));
             if(score>best){best=score;selected=(String)row.get("topic_id");}
         }
         // Merely saying "give an exercise" or "do not give an exercise" is not an old referent.
-        if(selected==null && LearningNoteText.followup(question)) selected=(String)rows.get(0).get("topic_id");
+        if(selected==null && LearningNoteText.followup(question)) {
+            var recent=entries(project,principal);
+            if(!recent.isEmpty()) selected=(String)recent.get(0).get("topic_id");
+        }
         if(selected==null) return null;
         final String topic=selected;
-        var relevant=new ArrayList<>(rows.stream().filter(r->topic.equals(r.get("topic_id"))).toList());
+        var relevant=new ArrayList<>(entries(project,principal,question,topic,CANDIDATE_LIMIT,0,exercise));
+        if(relevant.isEmpty()) return null;
         var first=relevant.get(0);
-        boolean exercise=LearningNoteText.exercise(question)||question.contains("这道题")||question.contains("那道题");
         var ranked=new ArrayList<>(relevant);
         ranked.sort(Comparator.comparingInt((Map<String,Object> row)->{
             var body=parse((String)row.get("payload"));
@@ -222,7 +280,7 @@ public class LearningNotesService {
         var originals=ranked.subList(0,Math.min(2,ranked.size()));
         var reports=JSON.createArrayNode();var refs=new LinkedHashMap<String,JsonNode>();
         for(var row:originals) {
-            reports.add(ConversationReferents.report(sourceOf(row),"learning_project"));
+            reports.add(learningReport(row,exercise));
             refs.put((String)row.get("run_id"),reference(row));
         }
         var summaries=JSON.createArrayNode();
@@ -247,11 +305,38 @@ public class LearningNotesService {
         var notes=object("schema_version","learning-note-context/1","topic_id",topic,"title",first.get("title"),
                 "correction",first.get("correction"),"mastery","unknown","summary_method",LearningNoteDigest.METHOD,
                 "total_entries",relevant.size(),"entries",summaries,"source_refs",refs.values());
-        // A long correction is a hard constraint: never shorten or silently omit it.
+        // Corrections and original report references are hard constraints. Reduce derived
+        // excerpts first, rather than rejecting a valid question merely because history grew.
+        fitNotes(notes,originals);
         if(bytes(notes)>NOTE_BYTES) throw memoryError("INPUT_TOO_LARGE");
         var result=object("schema_version","conversation-referents/2","trusted_as_evidence",false,"reports",reports,"learning_notes",notes);
         if(bytes(result)>CONTEXT_BYTES) throw memoryError("INPUT_TOO_LARGE");
         return result;
+    }
+    private JsonNode learningReport(Map<String,Object> row,boolean exercise) {
+        var report=ConversationReferents.report(sourceOf(row),"learning_project");
+        if(exercise && report.path("answer_truncated").asBoolean()) {
+            String answer=(String)sourceOf(row).get("answer");
+            String window=LearningNoteText.exerciseWindow(answer,2000);
+            if(window!=null) {
+                report.put("answer",window);
+                // Keep the exact original hash and the existing strict report schema.
+                report.put("answer_truncated",true);
+                if(bytes(report)>11500) return ConversationReferents.report(sourceOf(row),"learning_project");
+            }
+        }
+        return report;
+    }
+    static void fitNotes(ObjectNode notes,List<Map<String,Object>> originals) {
+        var entries=(com.fasterxml.jackson.databind.node.ArrayNode)notes.path("entries");
+        var refs=(com.fasterxml.jackson.databind.node.ArrayNode)notes.path("source_refs");
+        var required=new HashSet<String>();originals.forEach(row->required.add((String)row.get("run_id")));
+        while(bytes(notes)>NOTE_BYTES && entries.size()>1) {
+            entries.remove(entries.size()-1);
+            var retained=new HashSet<>(required);entries.forEach(e->retained.add(e.path("run_id").asText()));
+            for(int i=refs.size()-1;i>=0;i--) if(!retained.contains(refs.get(i).path("run_id").asText())) refs.remove(i);
+        }
+        if(bytes(notes)>NOTE_BYTES && entries.size()==1) ((ObjectNode)entries.get(0)).set("discussed",JSON.createArrayNode());
     }
     private JsonNode reference(Map<String,Object> row) {
         return object("run_id",row.get("run_id"),"source_sha256",row.get("source_sha256"),
@@ -304,10 +389,10 @@ public class LearningNotesService {
     private boolean accessible(String project,AuthPrincipal p,JsonNode conversation) {
         var refs=conversation.path("learning_notes").path("source_refs");
         if(!refs.isArray()||refs.isEmpty()||refs.size()>5) return false;
-        var current=new HashMap<String,Map<String,Object>>();entries(project,p).forEach(r->current.put((String)r.get("run_id"),r));
         var seen=new HashSet<String>();
         for(var ref:refs) {
-            var row=current.get(ref.path("run_id").asText());
+            var matching=entry(project,p,ref.path("run_id").asText());
+            var row=matching.size()==1?matching.get(0):null;
             if(row==null||!seen.add(ref.path("run_id").asText())||!canonical(reference(row)).equals(canonical(ref))) return false;
         }
         for(var report:conversation.path("reports")) if(!seen.contains(report.path("run_id").asText())) return false;

@@ -1,0 +1,50 @@
+{
+  "memory-reliability/1": [
+    {
+      "wire_sha256": "55719cb9d39b6fd426a8838240afd3ec09239350b285fa238e6616b69a6d4de8",
+      "identity_sha256": "39b0af68e8c799d1eb5cac7e480ed5c5d674a419ca3a0692d00e3c398c339075",
+      "instruction_sha256": "9e4b15c12cf7ffb4d7a95dd084fcabb597448bc5d7a90be3a9879a8e46796a64"
+    },
+    {
+      "wire_sha256": "6bf8e4d2793a95728d3fb9593bec7f9fd9a1f54caa9e77f3f20bd6f4a849b9dc",
+      "identity_sha256": "eec3bb38992f6a6bda72e53a176fca510d38b2ccae82a895e99b61a7a770fa6d",
+      "instruction_sha256": "9d8cfb0f6109b66d5ac970557f20d037aafc42f8d391e78b1f189af89f260def"
+    }
+  ],
+  "memory-reliability/2": [
+    {
+      "wire_sha256": "9e215a3f815f4d5b97ff23775f25f3f7f20df6930972f80c3f37abe809615a47",
+      "identity_sha256": "7294810646a4f4c770f448cfa1508aa246081f85ea6f6d300003e95664b79d35",
+      "instruction_sha256": "e531f017732d3b540e15d882150204d9dd07f80dc074de56946b872a1443c92e"
+    },
+    {
+      "wire_sha256": "0ac96428f8f06baa01eabe6ee804f779663ec2461fd0f9205d20ec5ea9d9515d",
+      "identity_sha256": "cb5e6786c23fb135114444672d21431383ebe9d36c64dec1c6e16a7f5a9137fc",
+      "instruction_sha256": "d2c3b97ac19e430a8c954cdcbc0a4f30d323c42096391fef9162f205b3979fb5"
+    }
+  ],
+  "memory-reliability/3": [
+    {
+      "wire_sha256": "931ca3ce5a2c79dffcc028d8e2f97f5d2dd5cf75e982f7266ff0c46d203cce5a",
+      "identity_sha256": "df0ebddd22c37bdb825f06e527855aee0bd53a96bc8495745448e8bcc326447c",
+      "instruction_sha256": "8e8111f374bd4caf7f9a06a93a90e1e2f7d783fb8896fc1e03d3a3b355d0cbe2"
+    },
+    {
+      "wire_sha256": "ea4f2928bfad66eb1e07d99adfe469e1cf70ac6d245510fa6e48843d43a30749",
+      "identity_sha256": "5ea1fa3d294293ae4945e173eae665f408173de3f6cbf6a28e6d44d5a25dff1e",
+      "instruction_sha256": "d261054fd4b4457f7f44260d6dbc4092de6d8840325af6866723ea26cf872e45"
+    }
+  ],
+  "memory-reliability/4": [
+    {
+      "wire_sha256": "1334ec5fa99951f175c695f7c4e83ffd27e5ccf3b0183c45b6063777ab2a94bf",
+      "identity_sha256": "82c3d0ecf281e80159b05f62a970532c7ae2bcefaebf8bc62d6e801083875a14",
+      "instruction_sha256": "d43998c5782145e9752a4d606586a849edea1b85150b05a4532f46db5faf8c47"
+    },
+    {
+      "wire_sha256": "3c76b29c1c24cfe451d273373b876c3478803e13ae77d1466fc0b35f0c9061d0",
+      "identity_sha256": "b8c062a77707684487c4aa5299b2520332d61cb7c544e22a3cbef2d2e8f8f1eb",
+      "instruction_sha256": "ac5e1ea664369f4ca5cb4ed76cc14728bf4d3718fa7d67333e399e1a6d5f3af6"
+    }
+  ]
+}

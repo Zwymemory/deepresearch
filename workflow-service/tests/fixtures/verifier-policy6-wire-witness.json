@@ -1,0 +1,14 @@
+{
+  "memory-reliability/6": [
+    {
+      "wire_sha256": "666f2bdbdc1b163863f0f3fe8c032619ff3d2386d51895093367ec027c9f6191",
+      "identity_sha256": "1533aaa987ae5b4791eee519d732f2688b6b8ee633f807e7ba6cfea065176057",
+      "instruction_sha256": "f730070fbca6f2df7271a41c6055fcd46c8915f65bfbb72041bb9eaa7129d109"
+    },
+    {
+      "wire_sha256": "6ee5de0a28db5168d957604a9654cdc291a57e5bcc895f66fb9cb03e76234c96",
+      "identity_sha256": "627d93bc967f7430ce57b6fc14352871f7878167a00691c05ea0a7afe2bf0622",
+      "instruction_sha256": "1b7380aa7c932ba95a5ea3e89517326c4fcb952fa15e072948620998e8d78a6d"
+    }
+  ]
+}

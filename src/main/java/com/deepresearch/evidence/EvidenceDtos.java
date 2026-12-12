@@ -7,7 +7,10 @@ import java.util.List;
 public final class EvidenceDtos {
     private EvidenceDtos() { }
     public record Identifiers(String project_id, String run_id, String task_id, String call_id, String claim_token) { }
-    public record ReadRequest(Identifiers identifiers, String source_id) { }
+    public record ReadRequest(Identifiers identifiers, String source_id, String section, String parent_receipt_id) {
+        public ReadRequest(Identifiers identifiers,String source_id) {this(identifiers,source_id,null,null);}
+        public ReadRequest(Identifiers identifiers,String source_id,String section) {this(identifiers,source_id,section,null);}
+    }
     public record ClaimSpec(String text, String kind, JsonNode applicability) { }
     public record ClaimReference(String requirement_id,String criterion_id) { }
     public record PrepareRequest(Identifiers identifiers, List<ClaimSpec> claims,
@@ -25,7 +28,11 @@ public final class EvidenceDtos {
     public record PacketRequest(Identifiers identifiers, List<String> check_ids) { }
     public record PublishRequest(Identifiers identifiers, String packet_id, List<String> claim_ids) { }
     public record ReportRequest(Identifiers identifiers) { }
-    public record InvestigationRequest(Identifiers identifiers, String investigation_id) { }
+    public record InvestigationRequest(Identifiers identifiers, String investigation_id, String check_id) {
+        public InvestigationRequest(Identifiers identifiers, String investigation_id) {
+            this(identifiers, investigation_id, null);
+        }
+    }
     public record PreparedCheck(String check_id, String request_sha256, JsonNode request,
                                 boolean requires_model, RecordResult immediate_result, String investigation_id, List<String> required_evidence_ids) {
         public PreparedCheck(String check_id, String request_sha256, JsonNode request, boolean requires_model, RecordResult immediate_result) {

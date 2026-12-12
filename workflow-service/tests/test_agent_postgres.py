@@ -16,10 +16,15 @@ import pytest
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.types.json import Jsonb
 
-from deepresearch_workflow.agent_budget import AgentBudgetGateway, SqlAgentLedger
+from deepresearch_workflow.agent_budget import AgentBudgetGateway, SqlAgentLedger, canonical
+from deepresearch_workflow.agent_evidence_event import (
+    MAX_EVENT_BYTES,
+    jsonb_text_size_bound,
+    project_check_event,
+)
 from deepresearch_workflow.agent_model import AgentModelFailure, OpenAIAgentModel
 from deepresearch_workflow.agent_protocol import AgentRunBudget, ModelRequest, ModelResult
-from deepresearch_workflow.domain import ClaimedRun, WorkflowStatus
+from deepresearch_workflow.domain import ClaimedRun, EventRecord, WorkflowStatus
 from deepresearch_workflow.graph import (
     ModelCallError,
     RunBudgetExceededError,
@@ -49,6 +54,132 @@ pytestmark = [
         reason="disposable Flyway database required",
     ),
 ]
+
+
+@pytest.mark.parametrize("source_count", [2, 4, 8, "separator_boundary"])
+async def test_native_check_event_reference_fits_real_jsonb_constraint(source_count):
+    from .test_agent_evidence_event import check_event_fixture, separator_boundary_fixture
+
+    payload, observation = (
+        separator_boundary_fixture() if source_count == "separator_boundary"
+        else check_event_fixture(source_count)
+    )
+    before = canonical(observation)
+    projected = project_check_event(payload, observation)
+    repo, _, run, claim = await seed(AgentRunBudget(runtime="agent"))
+    try:
+        event = EventRecord(run_id=run, event_key="agent:check-observation", role="AGENT",
+                            event_type="AGENT_OBSERVATION", safe_payload=payload)
+        with pytest.raises(psycopg.errors.CheckViolation) as failed:
+            await repo.write_event(event, claim)
+        assert failed.value.diag.constraint_name == "ck_agent_workflow_event_payload_size"
+        event = event.model_copy(update={"safe_payload": projected})
+        assert await repo.write_event(event, claim)
+        assert not await repo.write_event(event, claim)  # Same event remains idempotent.
+        async with await psycopg.AsyncConnection.connect(URL) as connection:
+            row = await (await connection.execute(
+                "SELECT safe_payload,octet_length(safe_payload::text) FROM agent_workflow_event "
+                "WHERE run_id=%s AND event_key=%s", (run, event.event_key),
+            )).fetchone()
+            raw_size = await (await connection.execute(
+                "SELECT octet_length(%s::jsonb::text)", (Jsonb(payload),),
+            )).fetchone()
+        assert raw_size[0] > MAX_EVENT_BYTES
+        assert row[0] == projected and row[1] <= MAX_EVENT_BYTES
+        assert row[1] <= jsonb_text_size_bound(projected)
+        assert raw_size[0] <= jsonb_text_size_bound(payload)
+        assert canonical(observation) == before
+    finally:
+        await repo.close()
+
+
+async def test_wide_check_tool_result_settles_and_restores_from_real_jsonb_under_new_lease():
+    from deepresearch_workflow.project_check_payload import (
+        pack_tool_result,
+        packed,
+        restore_tool_result,
+    )
+
+    budget = AgentRunBudget(runtime="agent")
+    repo, ledger, run, claim = await seed(budget)
+    try:
+        scope = {"project_id": run, "tenant_id": "tenant", "owner_id": "owner"}
+        sources, relations = [], []
+        for index in range(8):
+            identity = f"evidence-fixture-{index}"
+            text = f"Fixture original {index} 🧪 " + "中" * 1400
+            digest = hashlib.sha256(text.encode()).hexdigest()
+            sources.append({"record_type": "Evidence", "run_id": run, **scope,
+                "availability": "available", "freshness": "fresh", "validity": "unassessed",
+                "evidence_id": identity, "snapshot": {"text": text, "sha256": digest,
+                                                      "offset_unit": "unicode_codepoint"}})
+            relations.append(
+                {
+                    "evidence_id": identity,
+                    "relation": "insufficient",
+                    "quote": {"start": 0, "end": len(text), "text": text, "sha256": digest},
+                    "reason": "A serialization fixture establishes no claim",
+                    "source_alignment": "unresolved",
+                }
+            )
+        response = {"claims": [{"claim_id": f"claim-fixture-{index}", "relations": relations,
+                    "answer_alignment": "unresolved", "limitations": []} for index in range(2)],
+                    "follow_up_actions": [],
+                    "planning_alignment": {"status": "uncertain", "reason": "Fixture"}}
+        records = [{"record_type": "Claim", "run_id": run, **scope,
+                    "claim_id": row["claim_id"], "decision_status": "insufficient",
+                    "evidence_links": [{"evidence_id": relation["evidence_id"],
+                        "relation": relation["relation"], "quote": dict(relation["quote"])}
+                        for relation in row["relations"]]} for row in response["claims"]]
+        check_id = "check-fixture"
+        result = {"check_id": check_id, "check_ids": [check_id], "investigation_id": "b" * 64,
+                  "records": records, "verification": {"protocol_version": "evidence-check/4",
+                      "request_sha256": "c" * 64, "model_call_id": "model:agent:check-fixture",
+                      "response_sha256": hashlib.sha256(canonical(response).encode()).hexdigest(),
+                      "response": response}}
+        # HTTP JSON carries copies of shared quote objects, never Python aliasing.
+        result = json.loads(canonical(result))
+        state = {
+            "run_id": run,
+            "evidence": sources,
+            "context_snapshot": {
+                "agent_scope": scope,
+                "code_workspace_binding": {
+                    "evidence_capacity_policy": "project-evidence-capacity/1",
+                    "check_payload_capacity_policy": "project-check-payload-capacity/1",
+                },
+            },
+        }
+        compact = pack_tool_result(state, result)
+        assert packed(compact)
+        assert len(canonical(result).encode()) > 120000 >= len(canonical(compact).encode())
+        key, identity = "tool-wide-check", "a" * 64
+        await ledger.reserve(run, claim, key, "TOOL", "TOOL", identity, 0, 0, budget)
+        with pytest.raises(WorkflowExecutionError) as oversized:
+            await ledger.settle(run, claim, key, 1, result, {})
+        assert oversized.value.error_code == "AGENT_RESULT_TOO_LARGE"
+        await ledger.settle(run, claim, key, 1, compact, {})
+
+        new_claim = str(uuid4())
+        async with await psycopg.AsyncConnection.connect(URL) as connection:
+            stored = await (await connection.execute(
+                "SELECT status,safe_result,octet_length(safe_result::text) "
+                "FROM agent_research_operation WHERE run_id=%s AND operation_key=%s", (run, key),
+            )).fetchone()
+            assert stored[0] == "SETTLED" and stored[1] == compact and stored[2] <= 131072
+            await connection.execute(
+                "UPDATE agent_workflow_run SET claim_token=%s::uuid, "
+                "lease_until=now()+interval '60 seconds' "
+                "WHERE run_id=%s",
+                (new_claim, run),
+            )
+        replayed = await ledger.reserve(run, new_claim, key, "TOOL", "TOOL", identity, 0, 0, budget)
+        assert replayed["attempt"] == 1 and replayed["replay"] == compact
+        assert restore_tool_result(state, replayed["replay"]) == result
+        summary = await ledger.summary(run, new_claim)
+        assert summary["toolCalls"] == 1 and summary["modelCalls"] == 0
+    finally:
+        await repo.close()
 
 
 def _read_version_fixture():
@@ -124,6 +255,139 @@ async def seed(budget):
     return repo, SqlAgentLedger(repo), run, claim
 
 
+async def test_auto_project_parent_rechecks_native_grant_and_exact_receipt_after_lease_recovery():
+    budget = AgentRunBudget(runtime="agent")
+    repo, ledger, run, old_claim = await seed(budget)
+    other_repo, other_ledger, other_run, other_claim = await seed(budget)
+    goal, other_goal = "native-goal", "other-run-goal"
+    parent = "tool-" + "a" * 32
+    body = {"success": True, "tool": "run_verification", "evidence": [{
+        "evidenceId": "verification:verify-fixture", "uriOrChunkKey": "verification:verify-fixture",
+        "excerpt": '{"operation":"read","content":"fixture original"}'}]}
+
+    async def sql(query, args=()):
+        async with await psycopg.AsyncConnection.connect(URL) as connection:
+            return await connection.execute(query, args)
+
+    async def task_for(native_ledger, native_run, claim, task_id):
+        await native_ledger.save_tasks(native_run, claim, [{"task_id": task_id,
+            "objective": "Isolated current native goal", "dependencies": [], "status": "running",
+            "acceptance_criteria": ["Inspect the actual original"], "evidence_ids": [],
+            "plan_version": 1, "criteria": []}])
+
+    async def parent_for(call_id, *, alias=None, unknown=False, mcp_status="COMPLETED",
+                         receipt_status="COMPLETED", native_result=None):
+        await ledger.reserve(run, old_claim, call_id, "TOOL", "TOOL", "a" * 64, 0, 0, budget)
+        await sql(
+            """INSERT INTO agent_workflow_tool_receipt(
+            run_id,call_id,task_id,tool_name,request_fingerprint,status,safe_result,
+            completed_at,claim_token,mcp_execution_status,mcp_safe_result,mcp_claim_token,
+            mcp_started_at,mcp_completed_at)
+            VALUES (%s,%s,%s,'run_verification',%s,%s,%s,%s,%s::uuid,
+                    %s,%s,%s::uuid,now(),CASE WHEN %s='COMPLETED' THEN now() ELSE NULL END)""",
+            (run, call_id, alias or call_id, "a" * 64, receipt_status,
+             Jsonb({}) if receipt_status == "COMPLETED" else None,
+             datetime.now(UTC) if receipt_status == "COMPLETED" else None, old_claim, mcp_status,
+             Jsonb(native_result if native_result is not None else body)
+             if mcp_status == "COMPLETED" else None, old_claim, mcp_status),
+        )
+        await ledger.settle(run, old_claim, call_id, 1, {"records": []}, {}, unknown=unknown)
+
+    current_claim = old_claim
+
+    async def denied(*, native_run=None, task_id=None, call_id=None, claim=None):
+        with pytest.raises(WorkflowExecutionError) as failed:
+            await ledger.verified_project_read_parent(
+                native_run or run, claim or current_claim, task_id or goal, call_id or parent)
+        assert failed.value.error_code == "PROJECT_READ_AUTHORIZATION_DENIED"
+
+    try:
+        await task_for(ledger, run, old_claim, goal)
+        await task_for(other_ledger, other_run, other_claim, other_goal)
+        for native_run in (run, other_run):
+            await sql("UPDATE agent_workflow_run SET requested_scopes="
+                "ARRAY['run_verification','read_source'] WHERE run_id=%s", (native_run,))
+            await sql("UPDATE agent_workflow_grant SET scopes="
+                "ARRAY['run_verification','read_source'] WHERE run_id=%s", (native_run,))
+        await parent_for(parent)
+        unknown_parent, bad_alias_parent, executing_parent = (
+            "tool-" + letter * 32 for letter in ("b", "c", "d"))
+        await parent_for(unknown_parent, unknown=True)
+        await parent_for(bad_alias_parent, alias=goal)
+        await parent_for(executing_parent, mcp_status="EXECUTING")
+        failed_parent = "tool-" + "9" * 32
+        await parent_for(failed_parent, native_result={"success": False,
+            "tool": "run_verification", "code": "PROJECT_READ_FAILED", "evidence": []})
+        crash_parent = "tool-" + "7" * 32
+        await parent_for(crash_parent, receipt_status="STARTED")
+        child = "tool-" + "e" * 32
+        await ledger.reserve(run, old_claim, child, "TOOL", "TOOL", "e" * 64, 0, 0, budget)
+        await ledger.settle(run, old_claim, child, 1, {"records": []}, {})
+        before = await ledger.summary(run, old_claim)
+        assert await ledger.verified_project_read_parent(run, old_claim, goal, parent) == body
+        assert await ledger.verified_project_read_parent(run, old_claim, goal, crash_parent) == body
+        current_claim = str(uuid4())
+        await sql("UPDATE agent_workflow_run SET claim_token=%s::uuid,"
+            "lease_until=now()+interval '60 seconds' WHERE run_id=%s", (current_claim, run))
+        # Immutable parent and task keep old claims; only the current run lease is authoritative.
+        assert await ledger.verified_project_read_parent(run, current_claim, goal, parent) == body
+        assert await ledger.verified_project_read_parent(
+            run, current_claim, goal, crash_parent) == body
+        await denied(claim=old_claim)
+        await denied(task_id=other_goal)
+        await denied(native_run=other_run, claim=other_claim, task_id=other_goal)
+        for bad_parent in (unknown_parent, bad_alias_parent, executing_parent, failed_parent,
+                           "tool-" + "f" * 32):
+            await denied(call_id=bad_parent)
+        await sql("UPDATE agent_workflow_grant SET revoked_at=now() WHERE run_id=%s", (run,))
+        await denied()  # A SETTLED child is no exemption from current grant revocation.
+        await denied(call_id=crash_parent)
+        async with await psycopg.AsyncConnection.connect(URL) as connection:
+            row = await (await connection.execute(
+                "SELECT status,cancel_requested FROM agent_workflow_run WHERE run_id=%s", (run,)
+            )).fetchone()
+        assert row == ("WORKING", False)
+        await sql("UPDATE agent_workflow_grant SET revoked_at=NULL,"
+            "expires_at=now()-interval '1 second' WHERE run_id=%s", (run,))
+        await denied()
+        await sql("UPDATE agent_workflow_grant SET expires_at=now()+interval '180 seconds' "
+            "WHERE run_id=%s", (run,))
+        for table, column in (("agent_workflow_run", "requested_scopes"),
+                              ("agent_workflow_grant", "scopes")):
+            for kept_scope in ("run_verification", "read_source"):
+                await sql(f"UPDATE {table} SET {column}=%s WHERE run_id=%s", ([kept_scope], run))
+                await denied()
+            await sql(f"UPDATE {table} SET {column}="
+                "ARRAY['run_verification','read_source'] WHERE run_id=%s", (run,))
+        # V8 makes this binding a deferred FK: prove the DB rejects the mismatch
+        # inside a savepoint, then continue with the valid original grant intact.
+        async with await psycopg.AsyncConnection.connect(URL) as connection:
+            async with connection.transaction():
+                with pytest.raises(psycopg.errors.ForeignKeyViolation) as mismatch:
+                    async with connection.transaction():
+                        await connection.execute(
+                            "UPDATE agent_workflow_grant SET subject='different-owner' "
+                            "WHERE run_id=%s", (run,))
+                        await connection.execute(
+                            "SET CONSTRAINTS fk_agent_workflow_canonical_grant IMMEDIATE")
+                assert mismatch.value.diag.constraint_name == "fk_agent_workflow_canonical_grant"
+                original = await (await connection.execute(
+                    "SELECT subject FROM agent_workflow_grant WHERE run_id=%s", (run,)
+                )).fetchone()
+                assert original == ("tenant:owner",)
+        assert await ledger.verified_project_read_parent(run, current_claim, goal, parent) == body
+        await sql("UPDATE agent_research_task SET status='cancelled',claim_token=%s::uuid "
+            "WHERE run_id=%s AND task_id=%s", (current_claim, run, goal))
+        await denied()
+        await sql("UPDATE agent_research_task SET status='running' "
+            "WHERE run_id=%s AND task_id=%s", (run, goal))
+        assert await ledger.verified_project_read_parent(run, current_claim, goal, parent) == body
+        assert await ledger.summary(run, current_claim) == before  # No new reservation or tool.
+    finally:
+        await repo.close()
+        await other_repo.close()
+
+
 async def test_concurrent_process_ledgers_share_model_cap():
     budget = AgentRunBudget(runtime="agent", maxModelCalls=1)
     repo, ledger, run, claim = await seed(budget)
@@ -145,6 +409,70 @@ async def test_concurrent_process_ledgers_share_model_cap():
     finally:
         await repo.close()
         await second.close()
+
+
+async def test_h2_concurrent_collectors_leave_check_and_publication_seats():
+    from deepresearch_workflow.project_completion_tools import Lane, Reserved
+
+    budget = AgentRunBudget(runtime="agent", maxToolCalls=3)
+    repo, ledger, run, claim = await seed(budget)
+    second = PostgresWorkflowRepository(URL)
+    await second.open()
+
+    async def reserve(owner, key, lane=None, purpose="TOOL"):
+        return await owner.reserve(run, claim, key, "TOOL", purpose, "a" * 64, 0, 0,
+                                   budget, tool_lane=lane)
+
+    try:
+        results = await asyncio.gather(reserve(ledger, "h2-collect-a", Lane.COLLECT),
+            reserve(SqlAgentLedger(second), "h2-collect-b", Lane.COLLECT), return_exceptions=True)
+        assert sum(isinstance(result, dict) for result in results) == 1
+        assert sum(isinstance(result, Reserved) for result in results) == 1
+        assert (await ledger.summary(run, claim))["toolCalls"] == 1
+        await reserve(ledger, "h2-first-check", Lane.CHECK)
+        with pytest.raises(Reserved):
+            await reserve(ledger, "h2-check-retry", Lane.CHECK)
+        await reserve(ledger, "h2-publication", purpose="PUBLICATION")
+        assert (await ledger.summary(run, claim))["toolCalls"] == 3
+        with pytest.raises(RunBudgetExceededError):
+            await reserve(ledger, "h2-over-hard-cap", Lane.CHECK)
+    finally:
+        await repo.close()
+        await second.close()
+
+
+async def test_h2_pair_admission_and_replay_fences_survive_full_seats_and_new_lease():
+    from deepresearch_workflow.project_completion_tools import Lane, Reserved
+
+    budget = AgentRunBudget(runtime="agent", maxToolCalls=4)
+    repo, ledger, run, claim = await seed(budget)
+
+    async def reserve(key, lane, lease=claim, purpose="TOOL"):
+        return await ledger.reserve(run, lease, key, "TOOL", purpose, "a" * 64, 0, 0,
+                                    budget, tool_lane=lane)
+
+    try:
+        parent = await reserve("h2-parent", Lane.FILE_READ)
+        await ledger.settle(run, claim, "h2-parent", parent["attempt"], {"ok": True}, {})
+        with pytest.raises(Reserved):
+            await reserve("h2-new-pair-too-late", Lane.FILE_READ)
+        await reserve("h2-register-in-flight", Lane.COLLECT)
+        await reserve("h2-check", Lane.CHECK)
+        await reserve("h2-publish", None, purpose="PUBLICATION")
+        new_claim = str(uuid4())
+        async with await psycopg.AsyncConnection.connect(URL) as conn:
+            await conn.execute("UPDATE agent_workflow_run SET claim_token=%s::uuid WHERE run_id=%s",
+                               (new_claim, run))
+        with pytest.raises(BudgetClaimConflictError):
+            await reserve("h2-parent", Lane.FILE_READ)
+        assert (await reserve("h2-parent", Lane.FILE_READ, new_claim))["replay"] == {"ok": True}
+        for _ in range(2):
+            with pytest.raises(WorkflowExecutionError) as fenced:
+                await reserve("h2-register-in-flight", Lane.COLLECT, new_claim)
+            assert fenced.value.error_code == "AGENT_OPERATION_UNKNOWN"
+        assert (await ledger.summary(run, new_claim))["toolCalls"] == 4
+    finally:
+        await repo.close()
 
 
 async def test_ambiguous_attempts_keep_admission_and_known_result_replays_without_charge():

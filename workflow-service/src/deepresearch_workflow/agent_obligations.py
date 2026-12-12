@@ -132,13 +132,14 @@ def resolve_claims(state, task_id, proposals):
     return claims, bindings
 
 
-def authoritative_context(question, manifest, receipt, native_bindings, task_id, references):
+def authoritative_context(question, manifest, receipt, native_bindings, task_id, references,
+                          *, native_context=None):
     """Pure export reconstruction matching the native Java context; no client context trust."""
     from .agent_question_segments import declaration_drafts, replay_declaration
     from .agent_requirements import _draft
 
     manifest = validate_manifest(manifest, question=question)
-    drafts = declaration_drafts(question, receipt)
+    drafts = declaration_drafts(question, receipt, native_context=native_context)
     wire = replay_declaration(receipt)
     units = {s["segment_id"]: s for s in question_segments(question)["segments"]}
     ids = {
@@ -230,7 +231,7 @@ def alignment_gap(request, response, claim_id, evidence_id):
 def validate_check3_attestation(request, result, receipt, *, context, request_hash, response_hash):
     from .evidence_check import parse_verifier_response, sha
 
-    if request.get("protocol_version") != "evidence-check/3" or canonical(
+    if request.get("protocol_version") not in {"evidence-check/3", "evidence-check/4"} or canonical(
         request.get("original_context")
     ) != canonical(context):
         raise ValueError("NATIVE_CHECK_ORIGINAL_CONTEXT_MISMATCH")
@@ -239,7 +240,7 @@ def validate_check3_attestation(request, result, receipt, *, context, request_ha
         not isinstance(verification, dict)
         or set(verification)
         != {"protocol_version", "model_call_id", "request_sha256", "response_sha256", "response"}
-        or verification["protocol_version"] != "evidence-check/3"
+        or verification["protocol_version"] != request["protocol_version"]
         or verification["request_sha256"] != request_hash
         or verification["response_sha256"] != response_hash
         or canonical(verification["response"]) != canonical(receipt["value"])

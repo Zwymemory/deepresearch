@@ -88,6 +88,7 @@ public final class ToolExecutionPolicy {
             case "calculate", "calculator" -> "calculator";
             case "searchknowledge", "kb_search" -> "kb_search";
             case "searchweb", "web_search" -> "web_search";
+            case "run_verification" -> "run_verification";
             default -> null;
         };
     }

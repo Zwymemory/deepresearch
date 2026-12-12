@@ -22,13 +22,22 @@ public class ResearchProgressSelectionService {
     }
     @Transactional
     public Selection select(SelectionRequest request) {
+        return select(request,false);
+    }
+    @Transactional
+    public Selection selectEngineering(SelectionRequest request) {
+        return select(request,true);
+    }
+    private Selection select(SelectionRequest request,boolean engineering) {
         if(request==null || request.principal()==null || blank(request.projectId()) || blank(request.targetSessionId()))
             throw failure("INVALID",true);
         var principal=request.principal();
         owned(request.projectId(),request.targetSessionId(),principal,"NOT_FOUND");
-        var projection=ResearchProgressContextAssembler.assemble(request.projectId(),request.targetSessionId(),
-            repository.saved(request.projectId(),principal,null),
-            row->repository.referencesAccessible(request.projectId(),principal,row));
+        var candidates=repository.saved(request.projectId(),principal,null);
+        java.util.function.Predicate<JsonNode> accessible=row->repository.referencesAccessible(request.projectId(),principal,row);
+        var projection=engineering
+                ?ResearchProgressContextAssembler.assembleEngineering(request.projectId(),request.targetSessionId(),candidates,accessible)
+                :ResearchProgressContextAssembler.assemble(request.projectId(),request.targetSessionId(),candidates,accessible);
         return new Selection(projection.priorProgress(),projection.projectionSha256(),projection.canonicalBytes());
     }
     @Transactional
@@ -55,8 +64,12 @@ public class ResearchProgressSelectionService {
         long bytes=serialized.getBytes(StandardCharsets.UTF_8).length;
         String projectionHash=sha(serialized);
         if(bytes>ResearchProgressContextAssembler.LIMIT_BYTES) throw failure("INPUT_TOO_LARGE",true);
+        boolean engineering="research-progress-context/2".equals(envelope.path("schema_version").asText());
+        if(engineering && (!EngineeringProgressView.POLICY.equals(context.path("code_workspace_binding").path("progress_selection_policy").asText())
+                || !EngineeringProgressView.POLICY.equals(envelope.path("selection").path("projection_policy").asText())))
+            throw failure("INVALID",true);
         if(!envelope.isObject() || !binding.isObject()
-            || !"research-progress-context/1".equals(envelope.path("schema_version").asText())
+            || !(engineering || "research-progress-context/1".equals(envelope.path("schema_version").asText()))
             || !"prior_progress".equals(envelope.path("context_kind").asText())
             || !envelope.path("trusted_as_evidence").isBoolean() || envelope.path("trusted_as_evidence").asBoolean()
             || !project.equals(envelope.path("project_id").asText()) || !project.equals(binding.path("project_id").asText())
@@ -74,7 +87,8 @@ public class ResearchProgressSelectionService {
                 || session.equals(snapshot.path("source_session_id").asText())
                 || !hash(snapshotHash) || !snapshotHash.equals(sha(canonical(snapshot)))) throw failure("INVALID",true);
             var current=repository.saved(project,principal,sourceRun);
-            if(current.size()!=1 || !snapshotHash.equals(sha(canonical(current.get(0))))
+            if(current.size()!=1 || !(engineering?EngineeringProgressView.matches(current.get(0),record)
+                    :snapshotHash.equals(sha(canonical(current.get(0)))))
                 || !repository.referencesAccessible(project,principal,current.get(0))) throw failure("REVOKED",true);
         }
         // This is the completion of a local check, not an atomic check-and-provider-send permit.

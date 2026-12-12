@@ -156,8 +156,9 @@ def test_actual_migrated_schema_matches_committed_checksums_tables_and_role():
     with tempfile.TemporaryDirectory() as directory:
         policy = native.candidate_schema_policy(fixtures.built_fixture(directory))
     with psycopg.connect(URL) as conn:
-        assert native.verify_database_schema(conn, policy)["migration_version"] == 26
+        assert native.verify_database_schema(conn, policy)["migration_version"] == 34
         for sql in (
+            "DELETE FROM flyway_schema_history WHERE version='34'",
             "DELETE FROM flyway_schema_history WHERE version='22'",
             "DELETE FROM flyway_schema_history WHERE version='11'",
             "UPDATE flyway_schema_history SET checksum=0 WHERE version='22'",

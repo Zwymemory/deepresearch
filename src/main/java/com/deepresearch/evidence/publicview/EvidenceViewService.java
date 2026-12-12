@@ -92,7 +92,7 @@ public class EvidenceViewService {
                     && Objects.equals(receipt.get("parent_receipt_id"), metadata.path("parent_receipt_id").asText())
                     && "available".equals(node.path("availability").asText()) && "unassessed".equals(node.path("validity").asText()));
             refs.add(new EvidenceRef(record.identity, required(source, "source_id", 128),
-                    choice(source, "kind", Set.of("knowledge", "web")), optional(source, "title", 256),
+                    choice(source, "kind", Set.of("knowledge", "web", "controlled_test")), optional(source, "title", 256),
                     safeUrl(source), tagged(source.path("published_at"), true), optional(source, "observed_at", 64),
                     snapshotHash, applicability(node.path("applicability"))));
         }
@@ -108,7 +108,7 @@ public class EvidenceViewService {
             int round = ((Number) check.get("dispute_round")).intValue();
             var request = parse(check, "request"); digest(request, string(check, "request_sha256"));
             require(checkId.equals(request.path("check_id").asText()) && investigation.equals(request.path("investigation_id").asText())
-                    && round == request.path("dispute_round").asInt(-1) && Set.of("evidence-check/2","evidence-check/3").contains(request.path("protocol_version").asText()));
+                    && round == request.path("dispute_round").asInt(-1) && Set.of("evidence-check/2","evidence-check/3","evidence-check/4").contains(request.path("protocol_version").asText()));
             String parentId = (String) check.get("parent_check_id");
             require(Objects.equals(parentId, request.path("parent_check_id").isNull() ? null : request.path("parent_check_id").asText()));
             if (round == 0) require(parentId == null);
@@ -118,7 +118,7 @@ public class EvidenceViewService {
                         && ((Number) parent.get("dispute_round")).intValue() == round - 1 && "COMPLETED".equals(parent.get("status")));
             }
             var evidenceIds = new ArrayList<String>();
-            require(request.path("evidence").isArray() && request.path("evidence").size() <= 4);
+            require(request.path("evidence").isArray() && request.path("evidence").size() <= com.deepresearch.evidence.EvidenceCapacity.originals(request));
             for (var evidence : request.path("evidence")) {
                 var stored = get(records, "Evidence", evidence.path("evidence_id").asText(), evidence.path("version").asInt(1));
                 require(canonical(evidence).equals(canonical(stored.node))); evidenceIds.add(stored.identity.recordId());
@@ -162,17 +162,19 @@ public class EvidenceViewService {
             require(claimId.equals(decision.node.path("claim_id").asText()));
             String status = choice(node, "decision_status", STATUSES);
             require(status.equals(decision.node.path("decision_status").asText()));
-            var adopted = ids(decision.node.path("adopted_evidence_ids")); var unresolved = ids(decision.node.path("unresolved_evidence_ids"));
+            int sourceLimit = com.deepresearch.evidence.EvidenceCapacity.originals(parse(checkMap.get(checkId), "request"));
+            var adopted = ids(decision.node.path("adopted_evidence_ids"), sourceLimit);
+            var unresolved = ids(decision.node.path("unresolved_evidence_ids"), sourceLimit);
             var dismissed = new ArrayList<Dismissed>(); var dispositions = new HashMap<String, String>();
             adopted.forEach(id -> require(dispositions.put(id, "adopted") == null));
             unresolved.forEach(id -> require(dispositions.put(id, "unresolved") == null));
-            require(decision.node.path("dismissed_evidence").isArray() && decision.node.path("dismissed_evidence").size() <= 4);
+            require(decision.node.path("dismissed_evidence").isArray() && decision.node.path("dismissed_evidence").size() <= sourceLimit);
             for (var item : decision.node.path("dismissed_evidence")) {
                 String id = required(item, "evidence_id", 128); require(dispositions.put(id, "dismissed") == null); dismissed.add(new Dismissed(id));
             }
             var snapshotHashes = new HashMap<String, String>();
             var links = new ArrayList<Link>(); var supports = new ArrayList<String>(); var refutes = new ArrayList<String>(); var seen = new HashSet<String>();
-            require(node.path("evidence_links").isArray() && node.path("evidence_links").size() <= 4);
+            require(node.path("evidence_links").isArray() && node.path("evidence_links").size() <= sourceLimit);
             for (var link : node.path("evidence_links")) {
                 String id = required(link, "evidence_id", 128); require(seen.add(id) && dispositions.containsKey(id));
                 var boundEvidence = parse(checkMap.get(checkId), "request").path("evidence");
@@ -198,8 +200,10 @@ public class EvidenceViewService {
             if (Set.of("supported", "refuted").contains(status)) require(!adopted.isEmpty());
             if (status.equals("insufficient")) require(adopted.isEmpty());
             var check = checkMap.get(checkId); boolean current = ((Number) check.get("dispute_round")).intValue() == latest.get(string(check, "investigation"));
-            claims.add(new Claim(stored.identity, required(node, "text", 4000), required(node, "kind", 64), applicability(node.path("applicability")),
-                    status, checkId, current, publication.claimIds().contains(claimId) ? "IN_FINALIZED_REPORT" : "RECORDED_ONLY", links));
+            var scope = applicability(node.path("applicability"));
+            claims.add(new Claim(stored.identity, required(node, "text", 4000), required(node, "kind", 64), scope,
+                    status, checkId, current, publication.claimIds().contains(claimId) ? "IN_FINALIZED_REPORT" : "RECORDED_ONLY", links,
+                    comparisonKey(s, node, scope)));
             decisions.add(new Decision(decision.identity, claimId, status, required(decision.node, "policy_version", 64), adopted, unresolved, dismissed,
                     status.equals("contested") ? List.of("RECORDED_DISAGREEMENT") : status.equals("insufficient") ? List.of("INSUFFICIENT_EVIDENCE") : List.of()));
         }
@@ -239,7 +243,10 @@ public class EvidenceViewService {
         if (!finalResult.path("claims").isArray()) return new PublicationMembership(false, Set.of());
         // A terminal response containing report claims must have an exact existing publication seal.
         for (var seal : seals) {
-            var result = parse(seal, "result"); var proof = parse(seal, "proof");
+            var storedResult = parse(seal, "result"); var proof = parse(seal, "proof");
+            JsonNode result;
+            try { result = com.deepresearch.evidence.SealedReportClaims.restore(storedResult,proof); }
+            catch (IllegalArgumentException invalid) { throw new IntegrityFailure(); }
             if (!Objects.equals(result.get("answer"), finalResult.get("answer")) || !status.equals(result.path("terminal_status").asText())
                     || !Objects.equals(result.get("claims"), finalResult.get("claims"))
                     || !Objects.equals(parse(seal, "citations"), finalResult.get("citations"))) continue;
@@ -299,7 +306,6 @@ public class EvidenceViewService {
         String text = value.asText(); return text.isBlank() || text.codePointCount(0, text.length()) > max ? null : text;
     }
     private static String choice(JsonNode node, String field, Set<String> values) { String value = required(node, field, 128); require(values.contains(value)); return value; }
-    private static List<String> ids(JsonNode node) { return ids(node, 4); }
     private static List<String> ids(JsonNode node, int max) {
         require(node.isArray() && node.size() <= max); var ids = new ArrayList<String>();
         for (var item : node) { require(item.isTextual() && item.asText().matches("\\S{1,128}") && !ids.contains(item.asText())); ids.add(item.asText()); }
@@ -318,6 +324,18 @@ public class EvidenceViewService {
         for (var condition : node.path("conditions")) conditions.add(condition.asText());
         return new Applicability(tagged(node.path("version"), false), tagged(node.path("valid_at"), true), List.copyOf(conditions));
     }
+    // The public projection omits the subject. Bind it here so identical wording about
+    // different subjects cannot be silently paired. Run IDs, verdicts and quote IDs vary
+    // between rounds. Text equality is checked separately, to allow side-by-side review.
+    static String comparisonKey(Scope owner, JsonNode claim, Applicability scope) {
+        var subject = claim.path("applicability").path("subject");
+        if (!subject.isTextual() || subject.asText().isBlank()) return null;
+        return sha(canonical(object("schema", "claim-scope/1", "tenant", owner.tenant(),
+                "owner", owner.owner(), "project", owner.project(), "kind", claim.path("kind").asText(),
+                "subject", subject.asText(), "version", scope.version(), "validAt", scope.validAt(),
+                "conditions", scope.conditions().stream().sorted().toList())));
+    }
+
     private static String safeUrl(JsonNode source) {
         if (!source.path("kind").asText().equals("web")) return null;
         String raw = optional(source.path("locator"), "uri", 2048); if (raw == null) return null;

@@ -1,6 +1,7 @@
 package com.deepresearch.workflow;
 
 import com.deepresearch.evidence.EvidenceAuthority;
+import com.deepresearch.evidence.EvidenceCapacity;
 import com.deepresearch.evidence.EvidenceJson;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -76,7 +77,8 @@ public final class AgentCompletionService {
             """,g.runId(),investigation);
         if(operations.size()!=1 || !"SETTLED".equals(operations.get(0).get("status")))
             return criterion(id,text,"blocked",null,null,"Latest investigation attempt failed or has not completed");
-        JsonNode body=parse((String)operations.get(0).get("body"));
+        JsonNode receipt=parse((String)operations.get(0).get("body"));
+        JsonNode body=EvidenceCapacity.toolBody(receipt);
         if(body==null || body.hasNonNull("errorCode") || body.path("check_id").asText().isEmpty())
             return criterion(id,text,"blocked",null,null,"Latest check has no attested complete result");
         var checks=db.queryForList("""
@@ -86,7 +88,9 @@ public final class AgentCompletionService {
         if(checks.isEmpty() || !"COMPLETED".equals(checks.get(0).get("status")) || !body.path("check_id").asText().equals(checks.get(0).get("check_id")) || !checks.get(0).get("call_id").equals(operations.get(0).get("current_call_id")))
             return criterion(id,text,"blocked",null,null,"Current authoritative investigation check differs from the completed tool result");
         String checkId=(String)checks.get(0).get("check_id");JsonNode outcome=parse((String)checks.get(0).get("result"));
-        if(outcome==null || !canonical(outcome.path("records")).equals(canonical(body.path("records"))))
+        var alignment=new AgentObligationContext(db);
+        boolean wide=EvidenceCapacity.toolReference(receipt) && alignment.wideCheckPayloadRequired(g.runId());
+        if(!EvidenceCapacity.matchesToolRecords(receipt,outcome,g.runId(),checkId,investigation,wide))
             return criterion(id,text,"blocked",checkId,null,"Tool result does not match the immutable server assessment");
         var blocked=db.queryForList("SELECT payload::text AS payload FROM agent_evidence_blocked_attempt WHERE run_id=? AND project_id=? AND tenant_id=? AND owner_id=? AND investigation=?",
             g.runId(),g.projectId(),g.principal().tenantId(),g.principal().userId(),investigation);
@@ -121,7 +125,6 @@ public final class AgentCompletionService {
             || !Set.of("supported","refuted").contains(status) || !decision.path("gaps").isEmpty()
             || !decision.path("unresolved_evidence_ids").isEmpty() || decision.path("adopted_evidence_ids").isEmpty())
             return criterion(id,text,"blocked",checkId,claimId,"Current scoped adjudication remains unresolved or its proof is invalid");
-        var alignment=new AgentObligationContext(db);
         if(alignment.required(g.runId()) && !alignment.completedCriterion(g.runId(),task,id,expected,checkId))
             return criterion(id,text,"blocked",checkId,claimId,"Original question, obligation or adopted source alignment lacks native CHECK3 attestation");
         return criterion(id,text,"resolved",checkId,claimId,null);

@@ -30,8 +30,14 @@ public final class EvidenceService {
     }
     public JsonNode read(String authorization, EvidenceDtos.ReadRequest request) {
         var g = grant(authorization, "read_source", request.identifiers());
-        String sourceId = id(request.source_id()); var candidate = authority.candidate(g, sourceId);
+        String sourceId = id(request.source_id());
+        // An explicit parent only narrows the native owned-receipt lookup. It is
+        // not authority supplied by the caller, and absence preserves legacy selection.
+        var resolved = request.parent_receipt_id() == null ? authority.candidate(g, sourceId)
+                : authority.originalCandidate(g, sourceId, id(request.parent_receipt_id()));
+        var candidate = section(resolved,request.section());
         if (candidate == null || !sourceId.equals(candidate.sourceId()) || candidate.parentReceiptId() == null || candidate.parentReceiptId().isBlank()) throw EvidenceException.denied();
+        if (request.parent_receipt_id() != null && !request.parent_receipt_id().equals(candidate.parentReceiptId())) throw EvidenceException.denied();
         String fingerprint = sha(canonical(object("source_id", sourceId, "candidate", candidate)));
         var begin = tx(g, () -> store.beginRead(g, sourceId, candidate.parentReceiptId(), fingerprint));
         if (!fingerprint.equals(begin.fingerprint())) throw new EvidenceException("READ_IDEMPOTENCY_CONFLICT");
@@ -41,7 +47,7 @@ public final class EvidenceService {
             var document = reader.read(g, candidate); active(g);
             String original = text(document.text(), 10000);
             if (document.observedAt() == null || document.observedAt().isAfter(Instant.now().plusSeconds(5))) throw new EvidenceException("SOURCE_TIME_INVALID");
-            String hash = sha(original); JsonNode version = declaredVersion(original);
+            String hash = sha(original); JsonNode version = observedVersion(original,candidate.kind(),document.verifiedObservation());
             var source = object("source_id", sourceId, "kind", candidate.kind(), "title", candidate.title() == null || candidate.title().isBlank() ? "Untitled source" : text(candidate.title(), 10000),
                     "locator", document.locator(), "version", version, "published_at", unknown("Publication date was not independently established"),
                     "observed_at", document.observedAt().toString(), "source_group", known("content-" + hash),
@@ -66,10 +72,39 @@ public final class EvidenceService {
             throw failure instanceof EvidenceException ? failure : new EvidenceException("SOURCE_READ_FAILED");
         }
     }
+    /** The text hash alone cannot prove a previously complete parsed window remains complete. */
+    static void assertKnowledgeWindowUnchanged(JsonNode stored, JsonNode current) {
+        if (!"knowledge_document_window".equals(stored.path("kind").asText())) return;
+        if (!"knowledge-window/1".equals(stored.path("schema_version").asText())
+                || !current.isObject() || !"knowledge_document_window".equals(current.path("kind").asText())
+                || !"knowledge-window/1".equals(current.path("schema_version").asText()))
+            throw new EvidenceException("PUBLICATION_SOURCE_CHANGED");
+        var previous = ((com.fasterxml.jackson.databind.node.ObjectNode) stored).deepCopy();
+        var live = ((com.fasterxml.jackson.databind.node.ObjectNode) current).deepCopy();
+        previous.remove("raw_response_sha256"); live.remove("raw_response_sha256");
+        if (!canonical(previous).equals(canonical(live))) throw new EvidenceException("PUBLICATION_SOURCE_CHANGED");
+    }
     static JsonNode declaredVersion(String original) {
         var matches = Pattern.compile("(?im)^\\s*(?:Document version|Version|版本)\\s*:\\s*([A-Za-z0-9_.-]{1,64})\\s*$").matcher(original);
         Set<String> values = new HashSet<>(); while (matches.find()) values.add(matches.group(1));
-        return values.size() == 1 ? known(values.iterator().next()) : unknown(values.isEmpty() ? "No explicit document version declaration" : "Conflicting version declarations in original text");
+        return values.size() == 1 ? known(values.iterator().next()) : unknown(values.isEmpty()
+                ? "本次原文快照未识别到明确版本声明；这不证明整份文档未声明版本。"
+                : "本次原文快照中存在相互冲突的版本声明。");
+    }
+    static JsonNode observedVersion(String original,String kind,boolean verifiedObservation) {
+        // Only a trusted controlled-observation reader may declare a machine
+        // profile version. Web text, snippets and user JSON cannot take this path.
+        if(verifiedObservation && "controlled_test".equals(kind)) {
+            try {
+                JsonNode receipt=JSON.readTree(original);String profile=receipt.path("profile").asText();
+                if("verification-receipt/1".equals(receipt.path("schema_version").asText())
+                        && "project-workspace/1".equals(profile))
+                    return unknown("执行协议版本不是项目发布版本；实际代码由回执中的 workspace_revision/tested_revision 绑定。");
+                if("verification-receipt/1".equals(receipt.path("schema_version").asText())
+                        && profile.matches("[a-z][a-z0-9_-]{0,79}/[0-9]{1,8}"))return known(profile);
+            } catch(com.fasterxml.jackson.core.JsonProcessingException noMachineVersion) { }
+        }
+        return declaredVersion(original);
     }
     static JsonNode declaredTime(String original) {
         var matches = Pattern.compile("(?im)^\\s*(?:Valid at|有效时间)\\s*:\\s*(\\S+)\\s*$").matcher(original);
@@ -78,7 +113,8 @@ public final class EvidenceService {
             try { values.add(OffsetDateTime.parse(matches.group(1)).toInstant().toString()); }
             catch (RuntimeException invalid) { return unknown("Invalid effective time declaration"); }
         }
-        return values.size() == 1 ? known(values.iterator().next()) : unknown("No unambiguous effective time declaration in original text");
+        return values.size() == 1 ? known(values.iterator().next())
+                : unknown("本次原文快照未确立唯一有效时间；这不证明整份文档未作声明。");
     }
     enum ConditionState { MISSING, DECLARED, AMBIGUOUS }
     record ConditionDeclaration(ConditionState state, List<String> values) { }
@@ -140,6 +176,8 @@ public final class EvidenceService {
             }
         } else if(command.claims_contract()!=null || command.requirements_ref()!=null || command.claim_references()!=null) throw new EvidenceException("CHECK_CONTRACT_INVALID");
         final JsonNode context=originalContext;
+        final boolean expanded = context != null && authority.expandedEvidenceChecksRequired(g);
+        final boolean materialSupplement = context != null && authority.materialSupplementRequired(g);
         var specs = command.claims().stream().map(s -> claimSpec(JSON.valueToTree(s))).sorted().toList();
         if (new HashSet<>(specs).size() != specs.size()) throw new EvidenceException("CHECK_REQUEST_INVALID");
         String investigation = sha(canonical(JSON.valueToTree(specs)));
@@ -172,7 +210,7 @@ public final class EvidenceService {
             if (previous != null) required.addAll(retainedEvidence(previous));
             for (var blocked : store.blocked(g)) if (blocked.path("investigation_id").asText().equals(investigation) && !blockResolved(blocked, history))
                 blocked.path("evidence_ids").forEach(e -> required.add(e.asText()));
-            if (required.size() > 4) return blockedAttempt(g, command, checkId, investigation, required, "EVIDENCE_CAPACITY_EXCEEDED");
+            if (required.size() > (expanded ? 8 : 4)) return blockedAttempt(g, command, checkId, investigation, required, "EVIDENCE_CAPACITY_EXCEEDED");
             var evidence = new ArrayList<JsonNode>();
             for (String identity : required) { var record = store.get(g, "Evidence", identity); verifiedEvidence(g, record); evidence.add(record); }
             var claims = new ArrayList<JsonNode>(); int index = 0;
@@ -189,11 +227,21 @@ public final class EvidenceService {
                             "relation", link.path("relation").asText(), "quote", link.path("quote"), "decision_id", decision.path("decision_id").asText(), "assessment_ref", link.path("assessment_ref").asText()));
                 }
             }
-            var request = object("protocol_version", context==null?"evidence-check/2":"evidence-check/3", "check_id", checkId, "claims", claims, "evidence", evidence,
+            var request = object("protocol_version", context==null?"evidence-check/2":expanded?EvidenceCapacity.PROTOCOL:"evidence-check/3", "check_id", checkId, "claims", claims, "evidence", evidence,
                     "dispute_round", command.dispute_round(), "parent_check_id", command.parent_check_id(), "investigation_id", investigation, "prior_relations", priors);
             if(context!=null) request.set("original_context",context);
-            if (canonical(request).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65536) return blockedAttempt(g, command, checkId, investigation, required, "CHECK_REQUEST_TOO_LARGE");
-            return new PrepareAttempt(prepared(store.prepare(g, checkId, investigation, command.dispute_round(), command.parent_check_id(), fingerprint, sha(canonical(request)), request), investigation), null);
+            String requestText = canonical(request);
+            int requestBytes = EvidenceCapacity.utf8Bytes(requestText);
+            if (requestBytes > EvidenceCapacity.PAYLOAD_BYTES && (!expanded
+                    || requestBytes > EvidenceCapacity.EXPANDED_PAYLOAD_BYTES
+                    || !authority.wideCheckPayloadRequired(g) || !store.fitsCheckRequestStorage(requestText)))
+                return blockedAttempt(g, command, checkId, investigation, required, "CHECK_REQUEST_TOO_LARGE");
+            // Same-call replay returned above. Permission, retained contrary material and
+            // both capacity checks precede denial; no new native check/round is saved.
+            if (materialSupplement && previous != null && EvidenceMaterial.needsResearch(previous.result())
+                    && !EvidenceMaterial.hasNew(evidence, previous.request().path("evidence")))
+                throw new EvidenceException(EvidenceMaterial.ERROR);
+            return new PrepareAttempt(prepared(store.prepare(g, checkId, investigation, command.dispute_round(), command.parent_check_id(), fingerprint, sha(requestText), request), investigation), null);
         });
         if (attempt.error() != null) throw new EvidenceException(attempt.error());
         return attempt.prepared();
@@ -233,6 +281,9 @@ public final class EvidenceService {
         return retained;
     }
     public JsonNode investigation(String authorization, EvidenceDtos.InvestigationRequest command) {
+        if (command.check_id() != null)
+            return authority.checkReplayMetadata(authorization, command.identifiers(),
+                    id(command.investigation_id()), id(command.check_id()));
         var g = grant(authorization, "check_claims", command.identifiers());
         return tx(g, () -> {
             var history = store.checks(g).stream().filter(e -> id(command.investigation_id()).equals(e.investigation())).toList();
@@ -259,8 +310,14 @@ public final class EvidenceService {
     public EvidenceDtos.RecordResult complete(String authorization, EvidenceDtos.CompleteRequest command) {
         var g = grant(authorization, "check_claims", command.identifiers());
         var check = store.check(g, id(command.check_id()));
-        if (command.response() == null || canonical(command.response()).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65536) throw new EvidenceException("CHECK_RESPONSE_TOO_LARGE");
-        String responseHash = sha(canonical(command.response()));
+        if (command.response() == null) throw new EvidenceException("CHECK_RESPONSE_TOO_LARGE");
+        String responseText = canonical(command.response());
+        int responseBytes = EvidenceCapacity.utf8Bytes(responseText);
+        if (responseBytes > EvidenceCapacity.PAYLOAD_BYTES && (
+                responseBytes > EvidenceCapacity.EXPANDED_PAYLOAD_BYTES
+                || !EvidenceCapacity.PROTOCOL.equals(check.request().path("protocol_version").asText())
+                || !authority.wideCheckPayloadRequired(g))) throw new EvidenceException("CHECK_RESPONSE_TOO_LARGE");
+        String responseHash = sha(responseText);
         if (check.status().equals("COMPLETED")) {
             if (!responseHash.equals(check.responseHash())) throw new EvidenceException("CHECK_IDEMPOTENCY_CONFLICT");
             return result(check.result());
@@ -274,7 +331,7 @@ public final class EvidenceService {
         }
         var adjudicated = adjudicator.adjudicate(g, check.request(), command.response(), assessment, metadata);
         var outcome = ObligationVerification.current(check.request()) ? new EvidenceDtos.RecordResult(adjudicated.records(),adjudicated.follow_up_actions(),false,
-            object("protocol_version","evidence-check/3","model_call_id",command.model_call_id(),"request_sha256",check.requestHash(),"response_sha256",responseHash,"response",command.response())) : adjudicated;
+            object("protocol_version",check.request().path("protocol_version").asText(),"model_call_id",command.model_call_id(),"request_sha256",check.requestHash(),"response_sha256",responseHash,"response",command.response())) : adjudicated;
         return tx(g, () -> {
             outcome.records().forEach(row -> store.put(g, row));
             store.completeCheck(g, check.checkId(), responseHash, assessment, JSON.valueToTree(outcome)); return outcome;
@@ -331,9 +388,9 @@ public final class EvidenceService {
         return report(grant(authorization, "publish_evidence", command.identifiers()));
     }
     private record ReportInput(List<EvidenceStore.CheckEntry> checks,List<JsonNode> blocked,
-                               List<EvidenceAuthority.ReportGoal> goals,JsonNode state) { }
+                               List<EvidenceAuthority.ReportGoal> goals,JsonNode state,JsonNode presentation) { }
     private JsonNode report(EvidenceAuthority.Grant g) {
-        var input=tx(g,()->new ReportInput(store.checks(g),store.blocked(g),authority.reportGoals(g),authority.reportState(g)));
+        var input=tx(g,()->new ReportInput(store.checks(g),store.blocked(g),authority.reportGoals(g),authority.reportState(g),authority.reportPresentation(g)));
         var all = input.checks();
         var blocked = input.blocked();
         var pending = blocked.stream().filter(b -> !blockResolved(b, all)).toList();
@@ -415,7 +472,8 @@ public final class EvidenceService {
             for (var identity : cited) {
                 var adopted = JSON.valueToTree(identity);
                 var source = store.get(g, "Evidence", adopted.asText()); var sourceMetadata = verifiedEvidence(g, source);
-                var candidate = authority.originalCandidate(g, source.path("source").path("source_id").asText(), sourceMetadata.path("parent_receipt_id").asText());
+                var candidate = section(authority.originalCandidate(g, source.path("source").path("source_id").asText(), sourceMetadata.path("parent_receipt_id").asText()),
+                        sourceMetadata.path("requested_candidate").path("section").asText(null));
                 if (candidate == null) throw EvidenceException.denied();
                 if (!canonical(JSON.valueToTree(candidate)).equals(canonical(sourceMetadata.path("requested_candidate"))))
                     throw new EvidenceException("PUBLICATION_SOURCE_IDENTITY_CHANGED");
@@ -426,6 +484,7 @@ public final class EvidenceService {
                     if (currentHash == null) {
                         try {
                             var reread = reader.read(g, candidate); currentHash = sha(reread.text()); active(g);
+                            assertKnowledgeWindowUnchanged(source.path("source").path("locator"), reread.locator());
                         } catch (RuntimeException failure) {
                             authority.completePublicationRead(g, permit, null, failure instanceof EvidenceException e ? e.code() : "SOURCE_READ_FAILED");
                             throw failure;
@@ -489,13 +548,16 @@ public final class EvidenceService {
         }
         if (published.isEmpty()) answer.append("\n尚无完成核查的主张，不能据此给出事实结论。\n");
         answer.append("\n范围说明：上述裁决绑定所列原文、版本与条件；结构和回执校验不保证模型语义判断正确。");
+        String presented=AnswerPresentation.apply(answer.toString(),input.presentation());
+        answer.setLength(0);answer.append(presented);
         if (references.size() > 32) throw new EvidenceException("REPORT_CAPACITY_EXCEEDED");
         if (answer.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32768) throw new EvidenceException("PUBLICATION_TOO_LARGE");
         tx(g, () -> {
             if (!canonical(JSON.valueToTree(store.checks(g))).equals(canonical(JSON.valueToTree(all)))
                     || !canonical(JSON.valueToTree(store.blocked(g))).equals(canonical(JSON.valueToTree(blocked)))
                     || !canonical(JSON.valueToTree(authority.reportGoals(g))).equals(canonical(JSON.valueToTree(goals)))
-                    || !canonical(authority.reportState(g)).equals(canonical(researchState))) throw new EvidenceException("REPORT_STATE_CHANGED");
+                    || !canonical(authority.reportState(g)).equals(canonical(researchState))
+                    || !canonical(authority.reportPresentation(g)).equals(canonical(input.presentation()))) throw new EvidenceException("REPORT_STATE_CHANGED");
             return null;
         });
         var investigations = all.stream().map(EvidenceStore.CheckEntry::investigation).distinct().map(identity -> object("investigation_id", identity,
@@ -503,18 +565,31 @@ public final class EvidenceService {
                 "current_check_id", current.containsKey(identity) ? current.get(identity).check().checkId() : null)).toList();
         var report = object("approved", true, "report_status", reportStatus, "terminal_status", complete ? "SUCCEEDED" : "INSUFFICIENT_EVIDENCE", "investigations", investigations,
                 "run_id", g.runId(), "goals", goals, "research_state",researchState,"claims", published, "unfinished_goals", unfinished, "answer", answer.toString(), "answer_sha256", sha(answer.toString()),
-                "citations", references.values(), "validation_receipts", validationReceipts, "semantic_truth_guaranteed", false);
-        if (canonical(report).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 120000) throw new EvidenceException("REPORT_CAPACITY_EXCEEDED");
+                "citations", references.values(), "validation_receipts", validationReceipts, "semantic_truth_guaranteed", false,
+                "answer_presentation",input.presentation());
+        // Full quote-bound proof is stored by the publisher, not sent repeatedly through
+        // the model ledger. Old runs retain their original capacity contract.
+        int proofLimit=authority.separateProjectReportProof(g)?1048576:120000;
+        if (canonical(report).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > proofLimit) throw new EvidenceException("REPORT_CAPACITY_EXCEEDED");
         return report;
     }
     private static String neutral(String text) { return com.deepresearch.agent.ToolOutputSanitizer.neutralizeCitationMarkers(text); }
     private static String citationIdentity(JsonNode source) {
         var locator = source.path("locator");
-        if (source.path("kind").asText().equals("controlled_test")) return "test:" + locator.path("artifact_id").asText();
+        if (source.path("kind").asText().equals("controlled_test")) {
+            String artifact=locator.path("artifact_id").asText();return (artifact.startsWith("verify-")?"verification:":"test:")+artifact;
+        }
         return source.path("kind").asText().equals("knowledge") ? "kb:ragflow:" + locator.path("dataset_id").asText() + ":" + locator.path("document_id").asText() + ":" + locator.path("chunk_id").asText()
                 : locator.path("uri").asText();
     }
     private static EvidenceDtos.RecordResult result(JsonNode value) { return JSON.convertValue(value, EvidenceDtos.RecordResult.class); }
+    private static EvidenceAuthority.Candidate section(EvidenceAuthority.Candidate candidate,String section) {
+        if(section==null)return candidate;
+        if(candidate==null || !"web".equals(candidate.kind()) || !section.matches("[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}"))
+            throw new EvidenceException("SOURCE_SECTION_INVALID");
+        return new EvidenceAuthority.Candidate(candidate.sourceId(),candidate.kind(),candidate.url(),candidate.datasetId(),
+                candidate.documentId(),candidate.chunkId(),candidate.title(),candidate.parentReceiptId(),section);
+    }
     public static void applicability(JsonNode value) {
         keys(value, "subject", "version", "valid_at", "conditions"); text(field(value, "subject"), 4000);
         tagged(value.path("version"), false); tagged(value.path("valid_at"), true); EvidenceAdjudicator.strings(value.path("conditions"), 20, 1000);

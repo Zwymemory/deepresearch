@@ -97,7 +97,11 @@ class MemoryAccumulationIT extends MemoryContinuationIT {
             assertThat(worker.exitValue()).withFailMessage(Files.readString(dir.resolve("native-next-planner.log"))).isZero();
             var captured=JSON.readTree(Files.readString(dir.resolve("native-next-planner.json")));
             var wire=JSON.readTree(captured.path("calls").get(0).path("wire").path("messages").get(1).path("content").asText());
-            assertThat(wire.path("prior_progress").toString()).contains(note,"Verify authentication header","completion_verified");
+            // The provider wire may use lossless shared references. Assert the actual production
+            // decoder's result captured by the Python transport, rather than searching packed bytes.
+            var decoded=captured.path("calls").get(0).path("decoded_payload");
+            assertThat(decoded.isObject()).isTrue();
+            assertThat(decoded.path("prior_progress").toString()).contains(note,"Verify authentication header","completion_verified");
             assertThat(wire.path("prior_progress").path("trusted_as_evidence").asBoolean()).isFalse();
             settleSave(continuation);var third=snapshot(continuation);assertThat(third.status()).withFailMessage(third.body().toString()).isEqualTo(200);
             assertThat(third.body().path("unresolved_questions").toString()).contains("Verify authentication header","机器 C");

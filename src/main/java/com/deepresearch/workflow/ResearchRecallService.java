@@ -17,8 +17,7 @@ public class ResearchRecallService {
     private final JdbcTemplate db;
     public ResearchRecallService(ResearchProgressRepository repository,JdbcTemplate db) {this.repository=repository;this.db=db;}
     JsonNode select(String question,String session,String explicitProject,AuthPrincipal principal) {
-        var candidates=repository.saved(null,principal,null).stream()
-            .filter(row->explicitProject==null || !explicitProject.equals(row.path("project_id").asText())).toList();
+        var candidates=repository.recallCandidates(principal,explicitProject,session);
         return ResearchRecallAssembler.assemble(question,session,candidates,row->sources(row,principal));
     }
     private List<JsonNode> sources(JsonNode row,AuthPrincipal principal) {

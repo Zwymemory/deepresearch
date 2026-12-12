@@ -137,8 +137,14 @@ class AgentDecision(StrictModel):
     )
     evidence_ids: list[Identifier] = Field(default_factory=list, max_length=32)
     query: str | None = Field(default=None, min_length=1, max_length=1000)
-    tool: Literal["kb_search", "web_search", "calculator"] | None = None
+    tool: Literal["kb_search", "web_search", "calculator", "run_verification"] | None = None
     source_id: str | None = Field(default=None, max_length=300)
+    source_section: str | None = Field(
+        default=None, max_length=120, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$",
+        description="For read_source: optional exact HTML ID (e.g. functools.lru_cache). "
+        "Use when a long initial snapshot omits the API. Reads its enclosing section with "
+        "warnings as a document_chunk; do not repeat an already read initial window."
+    )
     tasks: list[TaskDraft] = Field(default_factory=list, max_length=8)
     claims: list[ClaimDraft] = Field(default_factory=list, max_length=4)
     criterion_bindings: list[CriterionBinding] = Field(default_factory=list, max_length=4)
@@ -186,20 +192,50 @@ class ModelRequest(StrictModel):
     instruction: str = Field(min_length=1, max_length=12000)
     payload: dict[str, Any]
     result_schema: dict[str, Any] = Field(alias="schema")
-    max_output_tokens: int = Field(default=1024, ge=1, le=4096)
+    max_output_tokens: int = Field(default=1024, ge=1, le=8192)
     request_binding: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def output_allocation(self):
+        from .project_context_capacity import enabled_request
+        enabled_request(self)
+        if self.request_binding.get('project_reasoning_policy') == 'project-reasoning-adaptive/1' \
+                and not (
+                    self.name == 'AgentDecision'
+                    and self.request_binding.get('project_operation_contract')
+                    == 'project-operation/1'
+                    and self.request_binding.get('context_encoding') == 'shared-context-values/1'
+                    and self.request_binding.get('memory_reliability_policy')
+                    == 'memory-reliability/10'
+                    and self.request_binding.get('instruction_policy')
+                    == 'agent-obligation-instruction/4'
+                    and self.request_binding.get('project_reasoning_effort') in {'low', 'high'}
+                ):
+            raise ValueError('Adaptive reasoning requires a bound engineering decision and effort')
         if self.max_output_tokens > 1024 and not (
             (
                 self.name == "EvidenceCheck"
+                and self.max_output_tokens <= 4096
                 and self.request_binding.get("instruction_policy") in CHECK_CAPACITY_POLICIES
             )
             or (
                 self.name == "AgentDecision"
                 and self.max_output_tokens <= 2048
                 and self.request_binding.get("context_encoding") == "shared-context-values/1"
+            )
+            or (
+                self.name == 'AgentDecision'
+                and self.request_binding.get('project_operation_contract') == 'project-operation/1'
+                and self.request_binding.get('project_reasoning_policy')
+                in {'project-reasoning-high/1', 'project-reasoning-low/1',
+                    'project-reasoning-adaptive/1'}
+                and (self.request_binding.get('project_reasoning_policy')
+                     != 'project-reasoning-adaptive/1'
+                     or self.request_binding.get('project_reasoning_effort') in {'low', 'high'})
+                and self.request_binding.get('context_encoding') == 'shared-context-values/1'
+                and self.request_binding.get('memory_reliability_policy') == 'memory-reliability/10'
+                and self.request_binding.get('instruction_policy')
+                == 'agent-obligation-instruction/4'
             )
         ):
             raise ValueError(
@@ -238,7 +274,10 @@ class AgentState(TypedDict, total=False):
     action_progress_step: int
     action_sequence: int
     decision: dict[str, Any]
+    decision_receipt_key: str
     observations: list[dict[str, Any]]
+    long_term_memory_pages: list[dict[str, Any]]
+    long_term_memory_reads: list[dict[str, Any]]
     candidates: list[dict[str, Any]]
     evidence: list[dict[str, Any]]
     packet: dict[str, Any]
@@ -257,3 +296,8 @@ class AgentState(TypedDict, total=False):
     error_code: str | None
     error_message: str | None
     project_summary_view: dict[str, Any]
+    project_research_snapshot: dict[str, Any]
+    project_workspace_navigation: dict[str, Any]
+    context_archive_reads: list[dict[str, Any]]
+    context_archive_objects: dict[str, str]
+    context_archive_observation_hashes: list[str]

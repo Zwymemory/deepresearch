@@ -13,6 +13,16 @@ from typing import Any
 
 MAX_BYTES = 65536
 MAX_MESSAGE_BYTES = MAX_BYTES + 8192  # bounded schema/envelope overhead, not extra source capacity
+PROJECT_PAYLOAD_POLICY = "project-check-payload-capacity/1"
+PROJECT_PAYLOAD_BYTES = 131072
+
+
+def payload_limit(request, policy):
+    if policy is None:
+        return MAX_BYTES
+    if policy == PROJECT_PAYLOAD_POLICY and request.get("protocol_version") == "evidence-check/4":
+        return PROJECT_PAYLOAD_BYTES
+    raise EvidenceCheckError("CHECK_REQUEST_BINDING_INVALID")
 ACTIONS = {"search", "read_source", "recheck_version", "seek_counterevidence", "stop_with_gaps"}
 # Unicode White_Space, not the runtime-dependent str.isspace / Character.isWhitespace.
 QUOTE_WHITESPACE = frozenset(
@@ -82,7 +92,9 @@ These judgements remain budgeted semantic proposals, not universal truth guarant
 
 def verifier_instruction(request):
     instruction = (
-        ALIGNMENT_SYSTEM if request.get("protocol_version") == "evidence-check/3" else SYSTEM
+        ALIGNMENT_SYSTEM
+        if request.get("protocol_version") in {"evidence-check/3", "evidence-check/4"}
+        else SYSTEM
     )
     if request.get("original_context", {}).get("contract_version") == "agent-obligation-context/2":
         from .conversation_context import VERIFICATION_INSTRUCTION
@@ -146,7 +158,9 @@ def keys(value: Any, expected: set[str]) -> None:
         raise EvidenceCheckError("CHECK_RESPONSE_INVALID")
 
 
-def checked_request(request: dict[str, Any], request_sha256: str) -> dict[str, Any]:
+def checked_request(
+    request: dict[str, Any], request_sha256: str, *, payload_policy=None
+) -> dict[str, Any]:
     expected = {
         "protocol_version",
         "check_id",
@@ -155,22 +169,29 @@ def checked_request(request: dict[str, Any], request_sha256: str) -> dict[str, A
         "dispute_round",
         "parent_check_id",
     }
-    if request.get("protocol_version") in {"evidence-check/2", "evidence-check/3"}:
+    if request.get("protocol_version") in {
+        "evidence-check/2",
+        "evidence-check/3",
+        "evidence-check/4",
+    }:
         expected |= {"investigation_id", "prior_relations"}
-    if request.get("protocol_version") == "evidence-check/3":
+    if request.get("protocol_version") in {"evidence-check/3", "evidence-check/4"}:
         expected.add("original_context")
     keys(request, expected)
     if (
         request["protocol_version"]
-        not in {"evidence-check/1", "evidence-check/2", "evidence-check/3"}
-        or sha(canonical(request)) != request_sha256
+        not in {"evidence-check/1", "evidence-check/2", "evidence-check/3", "evidence-check/4"}
+        or sha(canonical(request, max_bytes=payload_limit(request, payload_policy)))
+        != request_sha256
     ):
         raise EvidenceCheckError("CHECK_REQUEST_BINDING_INVALID")
     if type(request["dispute_round"]) is not int or not 0 <= request["dispute_round"] <= 2:
         raise EvidenceCheckError("CHECK_REQUEST_INVALID")
     if not isinstance(request["claims"], list) or not 1 <= len(request["claims"]) <= 4:
         raise EvidenceCheckError("CHECK_REQUEST_INVALID")
-    if not isinstance(request["evidence"], list) or len(request["evidence"]) > 4:
+    if not isinstance(request["evidence"], list) or len(request["evidence"]) > (
+        8 if request["protocol_version"] == "evidence-check/4" else 4
+    ):
         raise EvidenceCheckError("CHECK_REQUEST_INVALID")
     claims = [c.get("claim_id") for c in request["claims"]]
     sources = [e.get("evidence_id") for e in request["evidence"]]
@@ -182,7 +203,7 @@ def checked_request(request: dict[str, Any], request_sha256: str) -> dict[str, A
             "sha256"
         ):
             raise EvidenceCheckError("CHECK_SNAPSHOT_CHANGED")
-    if request["protocol_version"] == "evidence-check/3":
+    if request["protocol_version"] in {"evidence-check/3", "evidence-check/4"}:
         context = request["original_context"]
         keys(
             context,
@@ -248,9 +269,11 @@ def checked_request(request: dict[str, Any], request_sha256: str) -> dict[str, A
             seen_r.add(r)
             seen_c.add(c)
             seen_i.add(i)
-    if request["protocol_version"] in {"evidence-check/2", "evidence-check/3"}:
+    if request["protocol_version"] in {"evidence-check/2", "evidence-check/3", "evidence-check/4"}:
         priors = request["prior_relations"]
-        if not isinstance(priors, list) or len(priors) > 16:
+        if not isinstance(priors, list) or len(priors) > (
+            32 if request["protocol_version"] == "evidence-check/4" else 16
+        ):
             raise EvidenceCheckError("CHECK_REQUEST_INVALID")
         seen = set()
         for prior in priors:
@@ -293,7 +316,7 @@ def response_schema(request: dict[str, Any]) -> dict[str, Any]:
             "reason": string,
         }
     )
-    if request["protocol_version"] == "evidence-check/3":
+    if request["protocol_version"] in {"evidence-check/3", "evidence-check/4"}:
         relation["properties"]["source_alignment"] = {
             "enum": ["qualifies", "wrong_source", "unresolved"]
         }
@@ -310,7 +333,7 @@ def response_schema(request: dict[str, Any]) -> dict[str, Any]:
             "limitations": {"type": "array", "items": string, "maxItems": 8},
         }
     )
-    if request["protocol_version"] == "evidence-check/3":
+    if request["protocol_version"] in {"evidence-check/3", "evidence-check/4"}:
         proposal["properties"]["answer_alignment"] = {
             "enum": ["answers", "irrelevant", "absence_only", "instruction_only", "unresolved"]
         }
@@ -328,7 +351,7 @@ def response_schema(request: dict[str, Any]) -> dict[str, Any]:
         }
     )
 
-    if request["protocol_version"] == "evidence-check/3":
+    if request["protocol_version"] in {"evidence-check/3", "evidence-check/4"}:
         schema["properties"]["planning_alignment"] = obj(
             {"status": {"enum": ["complete", "incomplete", "uncertain"]}, "reason": string}
         )
@@ -397,13 +420,16 @@ class ParsedCheck:
     semantic_truth_guaranteed: bool = False
 
 
-def parse_verifier_response(raw: str, request: dict[str, Any], request_sha256: str) -> ParsedCheck:
-    checked_request(request, request_sha256)
+def parse_verifier_response(
+    raw: str, request: dict[str, Any], request_sha256: str, *, payload_policy=None
+) -> ParsedCheck:
+    checked_request(request, request_sha256, payload_policy=payload_policy)
+    limit = payload_limit(request, payload_policy)
     try:
-        size = len(raw.encode("utf-8")) if isinstance(raw, str) else MAX_BYTES + 1
+        size = len(raw.encode("utf-8")) if isinstance(raw, str) else limit + 1
     except UnicodeError:
         raise EvidenceCheckError("CHECK_JSON_INVALID") from None
-    if size > MAX_BYTES:
+    if size > limit:
         raise EvidenceCheckError("CHECK_TOO_LARGE")
 
     def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -423,7 +449,7 @@ def parse_verifier_response(raw: str, request: dict[str, Any], request_sha256: s
         raise
     except (ValueError, TypeError, RecursionError):
         raise EvidenceCheckError("CHECK_JSON_INVALID") from None
-    aligned = request["protocol_version"] == "evidence-check/3"
+    aligned = request["protocol_version"] in {"evidence-check/3", "evidence-check/4"}
     keys(
         value,
         {"claims", "follow_up_actions", "planning_alignment"}
@@ -491,8 +517,8 @@ def parse_verifier_response(raw: str, request: dict[str, Any], request_sha256: s
         limits = proposal["limitations"]
         if not isinstance(limits, list) or len(limits) > 8:
             raise EvidenceCheckError("CHECK_RESPONSE_INVALID")
-        for limit in limits:
-            _text(limit, 1000)
+        for limitation in limits:
+            _text(limitation, 1000)
     actions = value["follow_up_actions"]
     if not isinstance(actions, list) or len(actions) > 4:
         raise EvidenceCheckError("CHECK_RESPONSE_INVALID")
@@ -502,4 +528,4 @@ def parse_verifier_response(raw: str, request: dict[str, Any], request_sha256: s
             raise EvidenceCheckError("CHECK_ACTION_INVALID")
         _text(action["query"], 600)
         _text(action["reason"], 1000)
-    return ParsedCheck(value, sha(canonical(value)))
+    return ParsedCheck(value, sha(canonical(value, max_bytes=limit)))

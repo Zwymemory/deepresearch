@@ -33,6 +33,8 @@ public class McpKnowledgeTools {
     private final WebSearchTool webSearchTool;
     private final CalculatorTool calculatorTool;
     private final WorkflowMcpReceiptService receiptService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.deepresearch.workflow.RegisteredVerificationService verifications;
 
     public McpKnowledgeTools(@Lazy KnowledgeBaseSearchTool knowledgeBaseSearchTool,
                              WebSearchTool webSearchTool,
@@ -64,6 +66,20 @@ public class McpKnowledgeTools {
         }
         return execute("calculator", "expression", expression,
                 () -> CitationAwareToolOutput.withoutSources(calculatorTool.execute(expression)));
+    }
+
+    @Tool(name = "run_verification", description = "Registered test profiles or an explicitly bound real project workspace: inspect, exact isolated patch, fixed Docker tests and poll. No shell commands.")
+    public McpToolResponse runVerification(
+            @ToolParam(description = "JSON registered profile spec; cache-key-isolation/1 or project-workspace/1 operations for this run's bound workspace", required = true) String requestJson) {
+        // Explicit workflow scope is mandatory; ordinary USER MCP credentials alone
+        // cannot start a process. Existing begin/complete receipts prevent blind replay.
+        if(currentDelegation()==null || verifications==null)
+            return McpToolResponse.failure("run_verification","PERMISSION_DENIED","需要当前运行的测试工具授权");
+        return execute("run_verification","requestJson",requestJson,()->{
+            var result=verifications.execute(requestJson,currentDelegation());
+            String source="verification:"+result.id();
+            return new CitationAwareToolOutput("[来源1] "+result.title()+"\nURL: "+source+"\n内容: "+result.text(),List.of(source));
+        });
     }
 
     private McpToolResponse execute(String toolName, String argumentName, String input,
@@ -107,8 +123,10 @@ public class McpKnowledgeTools {
         } catch (WebSearchTool.SearchFailure failure) {
             response = McpToolResponse.failure(toolName, failure.code(), "网页搜索未完成（" + failure.code() + "）");
         } catch (RuntimeException failure) {
-            response = McpToolResponse.failure(
-                    toolName, "TOOL_UNAVAILABLE", "工具服务暂时不可用");
+            String code=failure.getMessage();
+            if("run_verification".equals(toolName) && code!=null && code.matches("PROJECT_[A-Z_]{1,64}"))
+                response=McpToolResponse.failure(toolName,code,"项目操作未完成（"+code+"）");
+            else response = McpToolResponse.failure(toolName, "TOOL_UNAVAILABLE", "工具服务暂时不可用");
         }
         return persistReceipt(delegation, receipt, toolName, response);
     }
@@ -140,10 +158,14 @@ public class McpKnowledgeTools {
             String body = matcher.group(3);
             String uri = firstField(body, "URL", "chunkKey");
             String excerpt = firstField(body, "证据", "摘要", "内容");
+            if("run_verification".equals(toolName)) {
+                var exact=Pattern.compile("(?m)^内容:\\s*(.+)$").matcher(body);
+                if(exact.find())excerpt=exact.group(1).trim(); // Preserve JSON string whitespace and receipt identity.
+            }
             if (excerpt.isBlank()) {
                 excerpt = compact(body);
             }
-            excerpt = truncate(excerpt);
+            excerpt = "run_verification".equals(toolName) && excerpt.length()<=5500 ? excerpt : truncate(excerpt);
             String sourceKey = uri.isBlank() ? toolName + ":" + fingerprint.substring(0, 16)
                     + ":" + matcher.group(1) : uri;
             result.add(new Evidence(

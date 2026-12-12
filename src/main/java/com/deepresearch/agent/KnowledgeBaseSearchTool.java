@@ -29,7 +29,7 @@ public class KnowledgeBaseSearchTool implements Tool {
 
     public KnowledgeBaseSearchTool(HybridRagService hybridRagService,
                                    KnowledgeRetrievalGateway gateway,
-                                   @Value("${deepresearch.agent.kb-search-top-k:3}") int topK,
+                                   @Value("${deepresearch.agent.kb-search-top-k:5}") int topK,
                                    @Value("${deepresearch.agent.kb-search-recall-k:20}") int recallK,
                                    @Value("${deepresearch.agent.kb-search-candidate-k:10}") int candidateK) {
         this.hybridRagService = hybridRagService;

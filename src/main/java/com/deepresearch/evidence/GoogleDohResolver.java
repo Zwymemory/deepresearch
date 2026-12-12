@@ -41,7 +41,18 @@ public final class GoogleDohResolver implements SafeWebReader.Resolver {
             URI endpoint = URI.create("https://dns.google/resolve?name="
                     + URLEncoder.encode(name, StandardCharsets.UTF_8) + "&type=" + type + "&edns_client_subnet=0.0.0.0/0");
             InetAddress bootstrap = InetAddress.getByAddress(new byte[]{8,8,8,8});
-            var response = transport.fetch(endpoint, List.of(bootstrap), Duration.ofNanos(remaining), MAX_BYTES);
+            SafeWebReader.Response response;
+            try {
+                response = transport.fetch(endpoint, List.of(bootstrap), Duration.ofNanos(Math.min(remaining, Duration.ofSeconds(2).toNanos())), MAX_BYTES);
+            } catch (java.io.IOException | EvidenceException transientFailure) {
+                if(transientFailure instanceof EvidenceException e && !e.code().equals("SOURCE_TIMEOUT")) throw e;
+                // A second pinned Google endpoint handles transport failure only. A
+                // malformed, private, redirected or unbound DNS answer is never retried away.
+                remaining = deadline - System.nanoTime();
+                if (remaining <= 0 || Thread.currentThread().isInterrupted()) throw new EvidenceException("SOURCE_TIMEOUT");
+                bootstrap = InetAddress.getByAddress(new byte[]{8,8,4,4});
+                response = transport.fetch(endpoint, List.of(bootstrap), Duration.ofNanos(remaining), MAX_BYTES);
+            }
             if (System.nanoTime() > deadline) throw new EvidenceException("SOURCE_TIMEOUT");
             if (!bootstrap.equals(response.peer())) throw new EvidenceException("SOURCE_DNS_BINDING_CHANGED");
             if (response.status() != 200 || response.body() == null || response.body().length > MAX_BYTES

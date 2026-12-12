@@ -16,7 +16,7 @@ public final class AgentRequirementCompletionService {
 
     public List<EvidenceAuthority.ReportGoal> goals(String run,List<EvidenceAuthority.ReportGoal> nativeGoals) {
         var stored=db.queryForList("""
-            SELECT r.manifest::text AS manifest,w.question,o.safe_result::text AS declaration,o.status,o.kind,o.purpose
+            SELECT r.manifest::text AS manifest,w.question,w.context_snapshot::text AS context_snapshot,o.safe_result::text AS declaration,o.status,o.kind,o.purpose
             FROM agent_research_requirements r JOIN agent_workflow_run w USING(run_id)
             JOIN agent_research_operation o ON o.run_id=r.run_id AND o.operation_key=r.declaration_key AND o.attempt=r.declaration_attempt
             WHERE r.run_id=?
@@ -24,8 +24,10 @@ public final class AgentRequirementCompletionService {
         if(stored.size()!=1) return List.of(gap("original-requirements","Original question coverage","Original requirements have not been explicitly extracted"));
         var row=stored.get(0);JsonNode manifest=parse((String)row.get("manifest"));
         String question=(String)row.get("question");
-        JsonNode declaration=AgentQuestionSegments.declarations(question,parse((String)row.get("declaration")));
+        JsonNode receipt=parse((String)row.get("declaration"));
+        JsonNode declaration=AgentQuestionSegments.declarations(question,receipt);
         if(!"SETTLED".equals(row.get("status")) || !"MODEL".equals(row.get("kind")) || !"DECISION".equals(row.get("purpose"))
+                || !AgentObligationContext.nativePolicyMatches(parse((String)row.get("context_snapshot")),receipt.path("request_binding"))
                 || !validManifest(manifest,run,question,declaration))
             return List.of(gap("original-requirements","Original question coverage","Original requirement binding or settled declaration is invalid"));
         var bindings=db.queryForList("SELECT requirement_id,task_id,criterion_id FROM agent_research_requirement_binding WHERE run_id=? ORDER BY requirement_id",run);

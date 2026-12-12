@@ -24,7 +24,7 @@ public final class WorkflowDtos {
             String question,
             @Size(max = 64, message = "sessionId 最长 64 字符")
             String sessionId,
-            @Size(max = 3, message = "requestedTools 最多 3 项")
+            @Size(max = 4, message = "requestedTools 最多 4 项")
             List<String> requestedTools
     ) {
         @com.fasterxml.jackson.annotation.JsonAnySetter

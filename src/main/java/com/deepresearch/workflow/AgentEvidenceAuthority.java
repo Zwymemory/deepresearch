@@ -19,6 +19,8 @@ public class AgentEvidenceAuthority implements EvidenceAuthority {
     private final AgentRunAuthorization runs;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private RegisteredVerificationService verifications;
     public AgentEvidenceAuthority(AgentRunAuthorization runs,JdbcTemplate db,
                                   org.springframework.transaction.PlatformTransactionManager manager) {
         this.runs=runs; this.db=db; this.tx=new TransactionTemplate(manager);
@@ -45,8 +47,8 @@ public class AgentEvidenceAuthority implements EvidenceAuthority {
             JOIN agent_research_task t ON t.run_id=r.run_id AND t.task_id=?
             JOIN agent_research_operation o ON o.run_id=r.run_id AND o.operation_key=?
             WHERE r.run_id=? AND a.project_id=? AND a.tenant_id=? AND a.owner_id=?
-              AND r.claim_token=?::uuid AND r.lease_until>now() AND r.deadline_at>now()
-              AND NOT r.cancel_requested AND x.revoked_at IS NULL AND x.expires_at>now()
+              AND r.claim_token=?::uuid AND r.lease_until>clock_timestamp() AND r.deadline_at>clock_timestamp()
+              AND NOT r.cancel_requested AND x.revoked_at IS NULL AND x.expires_at>clock_timestamp()
               AND r.status IN ('PLANNING','WORKING','REVIEWING','SYNTHESIZING') AND t.status<>'cancelled'
               AND o.kind='TOOL' AND o.status IN ('RESERVED','SETTLED') AND o.claim_token=?::uuid
               AND o.attempt=(SELECT max(attempt) FROM agent_research_operation WHERE run_id=r.run_id AND operation_key=o.operation_key)
@@ -66,6 +68,96 @@ public class AgentEvidenceAuthority implements EvidenceAuthority {
         if(!active(g)) throw EvidenceException.denied();
         return new AgentObligationContext(db).required(g.runId());
     }
+    @Override public boolean knowledgeContextRequired(Grant g) {
+        if (!active(g)) throw EvidenceException.denied();
+        String policy = db.queryForObject("""
+                SELECT context_snapshot->>'memory_reliability_policy'
+                FROM agent_workflow_run WHERE run_id=?
+                """, String.class, g.runId());
+        if (!active(g)) throw EvidenceException.denied();
+        return "memory-reliability/10".equals(policy);
+    }
+    @Override public boolean separateProjectReportProof(Grant g) {
+        if(!active(g))throw EvidenceException.denied();
+        String policy=db.queryForObject("""
+            SELECT context_snapshot->'code_workspace_binding'->>'report_projection'
+            FROM agent_workflow_run WHERE run_id=?
+            """,String.class,g.runId());
+        if(!active(g))throw EvidenceException.denied();
+        return "project-report-projection/2".equals(policy);
+    }
+    @Override public boolean expandedEvidenceChecksRequired(Grant g) {
+        if(!active(g)) throw EvidenceException.denied();
+        String policy=db.queryForObject("""
+            SELECT context_snapshot->'code_workspace_binding'->>'evidence_capacity_policy'
+            FROM agent_workflow_run WHERE run_id=?
+            """,String.class,g.runId());
+        if(!active(g)) throw EvidenceException.denied();
+        return com.deepresearch.evidence.EvidenceCapacity.POLICY.equals(policy);
+    }
+    @Override public boolean wideCheckPayloadRequired(Grant g) {
+        if(!active(g)) throw EvidenceException.denied();
+        boolean allowed=new AgentObligationContext(db).wideCheckPayloadRequired(g.runId());
+        if(!active(g)) throw EvidenceException.denied();
+        return allowed;
+    }
+    @Override public JsonNode checkReplayMetadata(String authorization, EvidenceDtos.Identifiers ids,
+                                                  String investigation, String checkId) {
+        if(ids==null || ids.call_id()==null || !ids.call_id().matches("tool-[0-9a-f]{32}"))
+            throw EvidenceException.denied();
+        var run=runs.authorizeInternal(authorization,ids.run_id(),ids.claim_token(),ids.task_id(),"check_claims");
+        if(!run.projectId().equals(ids.project_id())) throw EvidenceException.denied();
+        // Recovered leases can read this immutable settled parent. Active execution
+        // still uses the ordinary same-claim authorize/active gates.
+        var checks=db.query("""
+            SELECT c.request_sha256,c.response_sha256,c.result::text,o.safe_result::text FROM agent_evidence_check c
+            JOIN agent_workflow_run r USING(run_id)
+            JOIN agent_workflow_grant g ON g.run_id=r.run_id AND g.grant_id=r.grant_id
+            JOIN agent_research_task t ON t.run_id=r.run_id AND t.task_id=c.task_id
+            JOIN agent_research_operation o ON o.run_id=c.run_id AND o.operation_key=c.call_id
+            WHERE c.run_id=? AND c.project_id=? AND c.tenant_id=? AND c.owner_id=?
+              AND c.task_id=? AND c.call_id=? AND c.check_id=? AND c.investigation=? AND c.status='COMPLETED'
+              AND r.claim_token=?::uuid AND r.lease_until>clock_timestamp() AND r.deadline_at>clock_timestamp()
+              AND NOT r.cancel_requested AND r.status IN ('PLANNING','WORKING','REVIEWING','SYNTHESIZING')
+              AND g.subject=r.user_id AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp()
+              AND 'check_claims'=ANY(r.requested_scopes) AND 'check_claims'=ANY(g.scopes) AND t.status<>'cancelled'
+              AND r.context_snapshot->'code_workspace_binding'->>'evidence_capacity_policy'='project-evidence-capacity/1'
+              AND r.context_snapshot->'code_workspace_binding'->>'check_payload_capacity_policy'='project-check-payload-capacity/1'
+              AND c.request->>'protocol_version'='evidence-check/4'
+              AND o.kind='TOOL' AND o.purpose='TOOL' AND o.status='SETTLED'
+              AND o.attempt=(SELECT max(latest.attempt) FROM agent_research_operation latest
+                             WHERE latest.run_id=o.run_id AND latest.operation_key=o.operation_key)
+              AND o.safe_result->>'schema_version'='project-check-tool-result/1'
+              AND o.safe_result->>'run_id'=c.run_id AND o.safe_result->'result'->>'check_id'=c.check_id
+              AND o.safe_result->'result'->>'investigation_id'=c.investigation
+              AND o.safe_result->'result'->'verification'->>'response_sha256'=c.response_sha256
+              AND o.safe_result->'result'->'verification'->>'request_sha256'=c.request_sha256
+              AND NOT EXISTS (SELECT 1 FROM agent_evidence_check later
+                    WHERE later.run_id=c.run_id AND later.investigation=c.investigation
+                      AND later.dispute_round>c.dispute_round AND later.status='COMPLETED')
+            """,(rs,n)->{
+                var nativeResult=AgentObligationContext.parse(rs.getString(3));
+                var receipt=AgentObligationContext.parse(rs.getString(4));
+                if(!com.deepresearch.evidence.EvidenceCapacity.matchesToolRecords(receipt,nativeResult,
+                        run.runId(),checkId,investigation,true)) throw EvidenceException.denied();
+                return EvidenceJson.object("check_id",checkId,"investigation_id",investigation,
+                    "status","COMPLETED","request_sha256",rs.getString(1),"response_sha256",rs.getString(2),
+                    "result_sha256",receipt.path("result_sha256"),"records_sha256",receipt.path("records_sha256"));
+            },
+                run.runId(),run.projectId(),run.tenantId(),run.ownerId(),run.taskId(),ids.call_id(),checkId,
+                investigation,ids.claim_token());
+        if(checks.size()!=1) throw EvidenceException.denied();
+        return checks.get(0);
+    }
+    @Override public boolean materialSupplementRequired(Grant g) {
+        if(!active(g)) throw EvidenceException.denied();
+        String policy=db.queryForObject("""
+            SELECT context_snapshot->'code_workspace_binding'->>'evidence_supplement_policy'
+            FROM agent_workflow_run WHERE run_id=?
+            """,String.class,g.runId());
+        if(!active(g)) throw EvidenceException.denied();
+        return com.deepresearch.evidence.EvidenceMaterial.POLICY.equals(policy);
+    }
     @Override public JsonNode obligationContext(Grant g,String manifest,List<EvidenceDtos.ClaimReference> refs) {
         if(!active(g)) throw EvidenceException.denied();
         return new AgentObligationContext(db).context(g.runId(),g.taskId(),manifest,refs);
@@ -83,7 +175,7 @@ public class AgentEvidenceAuthority implements EvidenceAuthority {
             SELECT r.call_id,r.tool_name,r.mcp_safe_result::text AS body FROM agent_workflow_tool_receipt r
             JOIN agent_research_operation o ON o.run_id=r.run_id AND o.operation_key=r.call_id
             WHERE r.run_id=? AND r.mcp_execution_status='COMPLETED' AND o.status='SETTLED'
-              AND o.kind='TOOL' AND o.purpose='TOOL' AND r.tool_name IN ('kb_search','web_search')
+              AND o.kind='TOOL' AND o.purpose='TOOL' AND r.tool_name IN ('kb_search','web_search','run_verification')
               AND (?::text IS NULL OR r.call_id=?) ORDER BY r.mcp_completed_at DESC
             """,g.runId(),parentReceiptId,parentReceiptId);
         for (var row:receipts) {
@@ -101,6 +193,10 @@ public class AgentEvidenceAuthority implements EvidenceAuthority {
                 String scope=tool;
                 Integer allowed=db.queryForObject("SELECT count(*) FROM agent_workflow_run WHERE run_id=? AND ?=ANY(requested_scopes)",Integer.class,g.runId(),scope);
                 if (allowed!=1) throw EvidenceException.denied();
+                if (tool.equals("run_verification")) {
+                    if (!locator.matches("verification:verify-[0-9a-f-]{36}")) throw EvidenceException.denied();
+                    return new Candidate(sourceId,"controlled_test",locator,null,null,null,item.path("title").asText(),(String)row.get("call_id"));
+                }
                 if (tool.equals("web_search")) {
                     if (!(locator.startsWith("https://") || locator.startsWith("http://"))) throw EvidenceException.denied();
                     return new Candidate(sourceId,"web",locator,null,null,null,item.path("title").asText(),(String)row.get("call_id"));
@@ -113,6 +209,31 @@ public class AgentEvidenceAuthority implements EvidenceAuthority {
         }
         throw EvidenceException.denied();
     }
+    @Override public Observation controlledObservation(Grant g,Candidate candidate) {
+        if(!active(g) || verifications==null || !"controlled_test".equals(candidate.kind())
+                || candidate.parentReceiptId()==null)throw EvidenceException.denied();
+        var rows=db.queryForList("""
+            SELECT r.mcp_safe_result::text AS body FROM agent_workflow_tool_receipt r
+            JOIN agent_research_operation o ON o.run_id=r.run_id AND o.operation_key=r.call_id
+            WHERE r.run_id=? AND r.call_id=? AND r.tool_name='run_verification'
+              AND r.mcp_execution_status='COMPLETED' AND o.status='SETTLED' AND o.kind='TOOL' AND o.purpose='TOOL'
+            """,g.runId(),candidate.parentReceiptId());
+        for(var row:rows) {
+            JsonNode body;
+            try {body=EvidenceJson.JSON.readTree(row.get("body").toString());}catch(Exception invalid){throw EvidenceException.denied();}
+            for(var item:body.path("evidence")) {
+                if(!candidate.sourceId().equals(item.path("evidenceId").asText()))continue;
+                String locator=item.path("uriOrChunkKey").asText();
+                if(!locator.matches("verification:verify-[0-9a-f-]{36}") || !locator.equals(candidate.url()))throw EvidenceException.denied();
+                String id=locator.substring("verification:".length()),text;
+                try {text=verifications.read(id);}catch(RuntimeException unavailable){throw new EvidenceException("VERIFICATION_ARTIFACT_UNAVAILABLE");}
+                if(!text.equals(item.path("excerpt").asText()))throw new EvidenceException("VERIFICATION_ARTIFACT_CHANGED");
+                try {return new Observation(id,text,java.time.Instant.parse(EvidenceJson.JSON.readTree(text).path("completed_at").asText()));}
+                catch(Exception invalid){throw EvidenceException.denied();}
+            }
+        }
+        throw EvidenceException.denied();
+    }
     @Override public List<ReportGoal> reportGoals(Grant g) {
         if (!active(g) || !purpose(g).equals("PUBLICATION")) throw EvidenceException.denied();
         return new AgentCompletionService(db).goals(g);
@@ -120,6 +241,12 @@ public class AgentEvidenceAuthority implements EvidenceAuthority {
     @Override public JsonNode reportState(Grant g) {
         if (!active(g) || !purpose(g).equals("PUBLICATION")) throw EvidenceException.denied();
         return new AgentResearchStateService(db).proof(g,new AgentCompletionService(db).goals(g));
+    }
+    @Override public JsonNode reportPresentation(Grant g) {
+        if(!active(g)||!purpose(g).equals("PUBLICATION"))throw EvidenceException.denied();
+        var presentation=new AgentReportPresentation(db).current(g,true);
+        if(!active(g))throw EvidenceException.denied();
+        return presentation;
     }
     @Override public PublicationReadPermit publicationRead(Grant g,JsonNode evidence) {
         return tx.execute(status->{

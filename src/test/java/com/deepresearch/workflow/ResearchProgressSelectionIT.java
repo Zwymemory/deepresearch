@@ -73,10 +73,16 @@ class ResearchProgressSelectionIT {
         return new Seed(project,source,target,sourceSession,targetSession,claim,snapshot);
     }
     Selection freeze(AnnotationConfigApplicationContext context,Seed seed) {
-        var selected=context.getBean(ResearchProgressSelectionService.class).select(new SelectionRequest(ALICE,seed.project,seed.targetSession));
-        context.getBean(JdbcTemplate.class).update("UPDATE agent_workflow_run SET context_snapshot=?::jsonb WHERE run_id=?",
-            canonical(object("prior_progress",selected.priorProgress(),"prior_progress_binding",
-                object("project_id",seed.project,"projection_sha256",selected.projectionSha256(),"canonical_bytes",selected.canonicalBytes()))),seed.target);
+        return freeze(context,seed,false);
+    }
+    Selection freeze(AnnotationConfigApplicationContext context,Seed seed,boolean engineering) {
+        var service=context.getBean(ResearchProgressSelectionService.class);
+        var args=new SelectionRequest(ALICE,seed.project,seed.targetSession);
+        var selected=engineering?service.selectEngineering(args):service.select(args);
+        var frozen=object("prior_progress",selected.priorProgress(),"prior_progress_binding",
+                object("project_id",seed.project,"projection_sha256",selected.projectionSha256(),"canonical_bytes",selected.canonicalBytes()));
+        if(engineering)frozen.set("code_workspace_binding",object("progress_selection_policy",EngineeringProgressView.POLICY));
+        context.getBean(JdbcTemplate.class).update("UPDATE agent_workflow_run SET context_snapshot=?::jsonb WHERE run_id=?",canonical(frozen),seed.target);
         return selected;
     }
     ValidationRequest request(Seed seed,Selection selected) { return new ValidationRequest(seed.target,seed.claim,selected.projectionSha256()); }
@@ -105,8 +111,9 @@ class ResearchProgressSelectionIT {
     @Test void deletionContentChangeClaimRotationCancelGrantRevocationAndExpiryRejectNewUse() {
         try(var context=new AnnotationConfigApplicationContext(Application.class)) {
             var db=context.getBean(JdbcTemplate.class);var service=context.getBean(ResearchProgressSelectionService.class);
+            for(boolean engineering:List.of(false,true))
             for(String change:List.of("delete","content","claim","cancel","grant","deadline","lease","status")) {
-                var seed=seed(context);var selected=freeze(context,seed);
+                var seed=seed(context);var selected=freeze(context,seed,engineering);
                 switch(change) {
                     case "delete" -> db.update("DELETE FROM research_progress_memory WHERE run_id=?",seed.source);
                     case "content" -> db.update("UPDATE research_progress_memory SET payload=jsonb_set(payload,'{original_goal}','\"changed\"') WHERE run_id=?",seed.source);
@@ -146,6 +153,84 @@ class ResearchProgressSelectionIT {
             INSERT INTO agent_evidence_record(tenant_id,owner_id,project_id,record_type,record_id,version,run_id,payload,payload_sha256)
             VALUES ('tenant','alice',?,'Claim','claim',?,?,?::jsonb,?)
             """,seed.project,version,seed.source,canonical(claim),sha(canonical(claim)));
+    }
+    @Test void engineeringViewRevalidatesFullArchivedSourceAndRejectsRehashedProjectionForgery() {
+        try(var context=new AnnotationConfigApplicationContext(Application.class)) {
+            var seed=seed(context);var db=context.getBean(JdbcTemplate.class);var repository=context.getBean(ResearchProgressRepository.class);
+            var service=context.getBean(ResearchProgressSelectionService.class);
+            var full=(com.fasterxml.jackson.databind.node.ObjectNode)ResearchProgressContextAssemblerTest.largeEngineeringSnapshot(seed.source,seed.sourceSession);
+            full.put("project_id",seed.project);repository.save(seed.project,seed.source,ALICE,full);
+            var frozen=freeze(context,seed,true);service.validate(request(seed,frozen));
+            assertThat(repository.saved(seed.project,ALICE,seed.source).get(0)).isEqualTo(full);
+            assertThat(repository.frozenPredecessors(seed.project,seed.target,ALICE)).containsExactly(full);
+            rejects("NOT_FOUND",()->service.selectEngineering(new SelectionRequest(new AuthPrincipal("tenant","bob",List.of()),seed.project,seed.targetSession)));
+            var envelope=frozen.priorProgress();var record=(com.fasterxml.jackson.databind.node.ObjectNode)envelope.path("records").get(0);
+            ((com.fasterxml.jackson.databind.node.ObjectNode)record.path("snapshot")).put("user_correction","FORGED_CURRENT_FACT");
+            record.put("snapshot_sha256",sha(canonical(record.path("snapshot"))));
+            String fingerprint=sha(canonical(envelope));
+            db.update("UPDATE agent_workflow_run SET context_snapshot=?::jsonb WHERE run_id=?",canonical(object(
+                "prior_progress",envelope,"prior_progress_binding",object("project_id",seed.project,"projection_sha256",fingerprint,"canonical_bytes",canonical(envelope).getBytes(java.nio.charset.StandardCharsets.UTF_8).length),
+                "code_workspace_binding",object("progress_selection_policy",EngineeringProgressView.POLICY))),seed.target);
+            rejects("REVOKED",()->service.validate(new ValidationRequest(seed.target,seed.claim,fingerprint)));
+            assertThat(repository.saved(seed.project,ALICE,seed.source).get(0)).isEqualTo(full);
+        }
+    }
+    @Test void compactEngineeringOmissionsRevalidateFullSelectedSnapshotAndItsAncestor() {
+        try(var context=new AnnotationConfigApplicationContext(Application.class)) {
+            var seed=seed(context);
+            var db=context.getBean(JdbcTemplate.class);
+            var repository=context.getBean(ResearchProgressRepository.class);
+            var service=context.getBean(ResearchProgressSelectionService.class);
+            var candidates=new ArrayList<JsonNode>();
+            new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).executeWithoutResult(tx->{
+                for(int i=0;i<20;i++) {
+                    String run="history-"+seed.source+"-"+i;
+                    db.update("""
+                        INSERT INTO agent_workflow_run(run_id,session_id,user_id,question,endpoint,idempotency_key,request_fingerprint,
+                          graph_thread_id,status,stage,deadline_at,grant_id,lease_until)
+                        VALUES (?,?,'tenant:alice','historical fixture','/api/research/agents',?,?,?,'FAILED','PLANNING',
+                          clock_timestamp()-interval '1 hour',?,clock_timestamp()-interval '1 hour')
+                        """,run,seed.sourceSession,run,sha(run),run,"grant-"+run);
+                    db.update("""
+                        INSERT INTO agent_workflow_grant(grant_id,run_id,subject,scopes,expires_at)
+                        VALUES (?,?,'tenant:alice',ARRAY['kb_search'],clock_timestamp()-interval '1 hour')
+                        ""","grant-"+run,run);
+                    db.update("INSERT INTO agent_research_run(run_id,project_id,tenant_id,owner_id) VALUES (?,?,'tenant','alice')",run,seed.project);
+                    var snapshot=(com.fasterxml.jackson.databind.node.ObjectNode)ResearchProgressContextAssemblerTest.snapshot(
+                            run,seed.sourceSession,"中".repeat(4800));
+                    snapshot.put("project_id",seed.project);
+                    snapshot.set("prior_memory_refs",JSON.valueToTree(List.of(object("source_run_id",seed.source,
+                            "snapshot_sha256",sha(canonical(seed.snapshot))))));
+                    repository.save(seed.project,run,ALICE,snapshot);
+                    db.update("UPDATE research_progress_memory SET saved_at=now()+(? * interval '1 second') WHERE run_id=?",i+1,run);
+                    candidates.add(snapshot);
+                }
+            });
+            var newest=candidates.get(19);
+            var args=new SelectionRequest(ALICE,seed.project,seed.targetSession);
+            rejects("UNAVAILABLE",()->service.select(args));
+            var selected=freeze(context,seed,true);
+            var envelope=selected.priorProgress();
+            assertThat(envelope.path("records")).hasSize(1);
+            assertThat(envelope.path("records").get(0)).isEqualTo(EngineeringProgressView.record(newest));
+            assertThat(envelope.path("selection").path("omission_policy").asText()).isEqualTo(
+                    ResearchProgressContextAssembler.COMPACT_OMISSIONS_POLICY);
+            assertThat(envelope.path("selection").path("omitted_count").asInt()).isEqualTo(19);
+            assertThat(selected.canonicalBytes()).isLessThanOrEqualTo(16384);
+            assertThat(service.validate(request(seed,selected)).projectionSha256()).isEqualTo(selected.projectionSha256());
+            assertThat(repository.frozenPredecessors(seed.project,seed.target,ALICE)).containsExactly(newest);
+            rejects("NOT_FOUND",()->service.selectEngineering(new SelectionRequest(
+                    new AuthPrincipal("tenant","bob",List.of()),seed.project,seed.targetSession)));
+
+            var changed=seed.snapshot.deepCopy();
+            ((com.fasterxml.jackson.databind.node.ObjectNode)changed).put("user_correction","changed ancestor hash");
+            repository.save(seed.project,seed.source,ALICE,changed);
+            rejects("REVOKED",()->service.validate(request(seed,selected)));
+            assertThat(repository.delete(seed.project,seed.source,ALICE)).isTrue();
+            rejects("REVOKED",()->service.validate(request(seed,selected)));
+            rejects("UNAVAILABLE",()->service.selectEngineering(args));
+            assertThat(repository.saved(seed.project,ALICE,newest.path("source_run_id").asText())).containsExactly(newest);
+        }
     }
     @Test void targetLockWaitUsesWallClockAfterWaitingRatherThanTransactionStartTime() throws Exception {
         try(var context=new AnnotationConfigApplicationContext(Application.class)) {

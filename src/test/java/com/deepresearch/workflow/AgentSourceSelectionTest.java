@@ -28,4 +28,11 @@ class AgentSourceSelectionTest {
         assertThatCode(() -> new AgentCreateRequest("请根据知识库回答。",null,null,null)
                 .validateSourceSelection()).doesNotThrowAnyException();
     }
+    @org.junit.jupiter.api.Test void codeTaskModeIsExplicitAndCannotBeUsedWithoutAnOwnedWorkspaceSelection() {
+        org.assertj.core.api.Assertions.assertThat(new AgentCreateRequest("Inspect",null,List.of("run_verification"),null,true,"project","inspect").codeTaskMode()).isEqualTo("inspect");
+        org.assertj.core.api.Assertions.assertThat(new AgentCreateRequest("Repair",null,List.of("run_verification"),null,true,"project","repair").codeTaskMode()).isEqualTo("repair");
+        org.assertj.core.api.Assertions.assertThat(new AgentCreateRequest("Legacy",null,List.of("run_verification"),null,true,"project").codeTaskMode()).isNull();
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->new AgentCreateRequest("Invalid",null,List.of("run_verification"),null,true,null,"repair")).hasMessageContaining("PROJECT_TASK_MODE_INVALID");
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->new AgentCreateRequest("Invalid",null,List.of("run_verification"),null,true,"project","shell")).hasMessageContaining("PROJECT_TASK_MODE_INVALID");
+    }
 }

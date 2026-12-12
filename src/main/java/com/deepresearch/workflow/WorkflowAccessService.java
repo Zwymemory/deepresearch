@@ -18,7 +18,7 @@ import java.util.UUID;
 @Service
 public class WorkflowAccessService {
 
-    public static final Set<String> WORKFLOW_TOOLS = Set.of("kb_search", "web_search", "calculator");
+    public static final Set<String> WORKFLOW_TOOLS = Set.of("kb_search", "web_search", "calculator", "run_verification");
 
     private final WorkflowRepository repository;
     private final WorkflowTokenService tokenService;

@@ -8,6 +8,9 @@ import re
 import httpx
 
 from .graph import WorkflowExecutionError
+from .long_term_memory import checked_validation, read_from_client
+from .long_term_memory import frozen as frozen_long_term
+from .personal_memory import frozen_personal
 
 
 def frozen_progress(context):
@@ -15,10 +18,20 @@ def frozen_progress(context):
     binding = context.get("prior_progress_binding")
     if progress is None and binding is None:
         return None
+    engineering = (isinstance(progress, dict)
+                   and progress.get('schema_version') == 'research-progress-context/2')
+    if engineering and (
+        context.get('code_workspace_binding', {}).get('progress_selection_policy')
+        != 'engineering-progress-snapshot/1'
+        or progress.get('selection', {}).get('projection_policy')
+        != 'engineering-progress-snapshot/1'
+    ):
+        raise WorkflowExecutionError('Saved progress projection is unauthorized',
+                                     error_code='RESEARCH_MEMORY_INVALID')
     if (
         not isinstance(progress, dict)
         or not isinstance(binding, dict)
-        or progress.get("schema_version") != "research-progress-context/1"
+        or not (engineering or progress.get("schema_version") == "research-progress-context/1")
         or progress.get("context_kind") != "prior_progress"
         or progress.get("trusted_as_evidence") is not False
         or not isinstance(progress.get("records"), list)
@@ -103,9 +116,13 @@ class HttpProgressMemoryClient:
             ("/validate", frozen_progress(context)),
             ("/recall/validate", frozen_recall(context)),
             ("/learning/validate", frozen_learning(context)),
+            ("/personal/validate", frozen_personal(context)),
+            ("/long-term/validate", frozen_long_term(context)),
         ]:
             if selected is not None:
                 result = await self._validate(run_id, claim_token, selected[1], endpoint)
+                if endpoint == "/long-term/validate":
+                    result = checked_validation(result, selected[1])
         return result
 
     async def _validate(self, run_id, claim_token, binding, endpoint):
@@ -156,3 +173,6 @@ class HttpProgressMemoryClient:
                 "Saved progress validation identity mismatch", error_code="RESEARCH_MEMORY_INVALID"
             )
         return data
+
+    async def read_long_term(self, run_id, claim_token, context, query):
+        return await read_from_client(self, run_id, claim_token, context, query)

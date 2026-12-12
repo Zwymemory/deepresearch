@@ -1,0 +1,171 @@
+[
+  {
+    "name": "missing-tags",
+    "evidence": {
+      "source": {
+        "kind": "web"
+      },
+      "snapshot": {
+        "kind": "web_text",
+        "text": "真实原文 😀",
+        "sha256": "bb5ccc385b64d2cf739275ec0ddb25abe77e82e97721c55ca8a00942929c22e7"
+      },
+      "applicability": {}
+    },
+    "expected_key": "{\"content\":\"bb5ccc385b64d2cf739275ec0ddb25abe77e82e97721c55ca8a00942929c22e7\",\"kind\":\"web\",\"snapshot_kind\":\"web_text\",\"valid_at\":{\"status\":null,\"value\":null},\"version\":{\"status\":null,\"value\":null}}"
+  },
+  {
+    "name": "unknown-tags",
+    "evidence": {
+      "source": {
+        "kind": "web"
+      },
+      "snapshot": {
+        "kind": "web_text",
+        "text": "真实原文 😀",
+        "sha256": "bb5ccc385b64d2cf739275ec0ddb25abe77e82e97721c55ca8a00942929c22e7"
+      },
+      "applicability": {
+        "version": {
+          "status": "unknown",
+          "reason": "first"
+        },
+        "valid_at": {
+          "status": "unknown",
+          "value": null,
+          "reason": "second"
+        }
+      }
+    },
+    "expected_key": "{\"content\":\"bb5ccc385b64d2cf739275ec0ddb25abe77e82e97721c55ca8a00942929c22e7\",\"kind\":\"web\",\"snapshot_kind\":\"web_text\",\"valid_at\":{\"status\":\"unknown\",\"value\":null},\"version\":{\"status\":\"unknown\",\"value\":null}}"
+  },
+  {
+    "name": "known-version-and-time",
+    "evidence": {
+      "source": {
+        "kind": "web"
+      },
+      "snapshot": {
+        "kind": "web_text",
+        "text": "Version: 1.0\n原文",
+        "sha256": "de014978c411f4e434c82cc06cbcc1c27f85a71f854244a700b3216ad956be37"
+      },
+      "applicability": {
+        "version": {
+          "status": "known",
+          "value": "1.0"
+        },
+        "valid_at": {
+          "status": "known",
+          "value": "2026-10-23T00:00:00Z"
+        }
+      }
+    },
+    "expected_key": "{\"content\":\"de014978c411f4e434c82cc06cbcc1c27f85a71f854244a700b3216ad956be37\",\"kind\":\"web\",\"snapshot_kind\":\"web_text\",\"valid_at\":{\"status\":\"known\",\"value\":\"2026-10-23T00:00:00Z\"},\"version\":{\"status\":\"known\",\"value\":\"1.0\"}}"
+  },
+  {
+    "name": "project-read-before",
+    "evidence": {
+      "source": {
+        "kind": "controlled_test",
+        "locator": {
+          "kind": "test_result"
+        }
+      },
+      "snapshot": {
+        "kind": "test_observation",
+        "text": "{\"schema_version\": \"verification-receipt/1\", \"profile\": \"project-workspace/1\", \"operation\": \"read\", \"workspace\": \"owned\", \"workspace_revision\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"path\": \"src/A.java\", \"file_sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"start\": 1, \"end\": 1, \"content\": \"1: 原文 😀\", \"artifact_id\": \"first\", \"completed_at\": \"before\"}",
+        "sha256": "a35e96e2c5fa9fa3f30b3e9b25e074d88f110693d92570b174c3a4b31e8bdd91"
+      },
+      "applicability": {}
+    },
+    "expected_key": "{\"content\":{\"base_snapshot_sha256\":null,\"complete_file\":null,\"content\":\"1: 原文 😀\",\"end\":1,\"file_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"operation\":\"read\",\"path\":\"src/A.java\",\"profile\":\"project-workspace/1\",\"schema_version\":\"verification-receipt/1\",\"start\":1,\"total_lines\":null,\"workspace\":\"owned\",\"workspace_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"kind\":\"controlled_test\",\"snapshot_kind\":\"test_observation\",\"valid_at\":{\"status\":null,\"value\":null},\"version\":{\"status\":null,\"value\":null}}"
+  },
+  {
+    "name": "project-read-new-envelope",
+    "evidence": {
+      "source": {
+        "kind": "controlled_test",
+        "locator": {
+          "kind": "test_result"
+        }
+      },
+      "snapshot": {
+        "kind": "test_observation",
+        "text": "{\"schema_version\": \"verification-receipt/1\", \"profile\": \"project-workspace/1\", \"operation\": \"read\", \"workspace\": \"owned\", \"workspace_revision\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"path\": \"src/A.java\", \"file_sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"start\": 1, \"end\": 1, \"content\": \"1: 原文 😀\", \"artifact_id\": \"new\", \"completed_at\": \"after\", \"requested_end\": 999}",
+        "sha256": "b60864e4654934263bb446e3107f1690368d3ecb6815bac39a48504f5e0a7caa"
+      },
+      "applicability": {}
+    },
+    "expected_key": "{\"content\":{\"base_snapshot_sha256\":null,\"complete_file\":null,\"content\":\"1: 原文 😀\",\"end\":1,\"file_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"operation\":\"read\",\"path\":\"src/A.java\",\"profile\":\"project-workspace/1\",\"schema_version\":\"verification-receipt/1\",\"start\":1,\"total_lines\":null,\"workspace\":\"owned\",\"workspace_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"kind\":\"controlled_test\",\"snapshot_kind\":\"test_observation\",\"valid_at\":{\"status\":null,\"value\":null},\"version\":{\"status\":null,\"value\":null}}"
+  },
+  {
+    "name": "web-json-is-literal",
+    "evidence": {
+      "source": {
+        "kind": "web"
+      },
+      "snapshot": {
+        "kind": "web_text",
+        "text": "{\"schema_version\": \"verification-receipt/1\", \"profile\": \"project-workspace/1\", \"operation\": \"read\", \"workspace\": \"owned\", \"workspace_revision\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"path\": \"src/A.java\", \"file_sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"start\": 1, \"end\": 1, \"content\": \"1: 原文 😀\", \"artifact_id\": \"new\", \"completed_at\": \"after\", \"requested_end\": 999}",
+        "sha256": "b60864e4654934263bb446e3107f1690368d3ecb6815bac39a48504f5e0a7caa"
+      },
+      "applicability": {}
+    },
+    "expected_key": "{\"content\":\"b60864e4654934263bb446e3107f1690368d3ecb6815bac39a48504f5e0a7caa\",\"kind\":\"web\",\"snapshot_kind\":\"web_text\",\"valid_at\":{\"status\":null,\"value\":null},\"version\":{\"status\":null,\"value\":null}}"
+  },
+  {
+    "name": "project-test-before",
+    "evidence": {
+      "source": {
+        "kind": "controlled_test",
+        "locator": {
+          "kind": "test_result"
+        }
+      },
+      "snapshot": {
+        "kind": "test_observation",
+        "text": "{\"schema_version\": \"verification-receipt/1\", \"profile\": \"project-workspace/1\", \"operation\": \"poll_test\", \"workspace\": \"owned\", \"workspace_revision\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"path\": \"src/A.java\", \"file_sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"start\": 1, \"end\": 1, \"content\": \"1: 原文 😀\", \"artifact_id\": \"new\", \"completed_at\": \"after\", \"requested_end\": 999, \"job_id\": \"one\", \"tests\": 13, \"failures\": 0, \"exit_code\": 0, \"state\": \"COMPLETED\"}",
+        "sha256": "b122a1fe80882dfa2acdd2c6b06dea65d0b6e667a7dc995c61712262b2402f62"
+      },
+      "applicability": {}
+    },
+    "expected_key": "{\"content\":{\"content\":\"1: 原文 😀\",\"end\":1,\"exit_code\":0,\"failures\":0,\"file_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"operation\":\"poll_test\",\"path\":\"src/A.java\",\"profile\":\"project-workspace/1\",\"requested_end\":999,\"schema_version\":\"verification-receipt/1\",\"start\":1,\"state\":\"COMPLETED\",\"tests\":13,\"workspace\":\"owned\",\"workspace_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"kind\":\"controlled_test\",\"snapshot_kind\":\"test_observation\",\"valid_at\":{\"status\":null,\"value\":null},\"version\":{\"status\":null,\"value\":null}}"
+  },
+  {
+    "name": "project-test-new-envelope",
+    "evidence": {
+      "source": {
+        "kind": "controlled_test",
+        "locator": {
+          "kind": "test_result"
+        }
+      },
+      "snapshot": {
+        "kind": "test_observation",
+        "text": "{\"schema_version\": \"verification-receipt/1\", \"profile\": \"project-workspace/1\", \"operation\": \"poll_test\", \"workspace\": \"owned\", \"workspace_revision\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"path\": \"src/A.java\", \"file_sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"start\": 1, \"end\": 1, \"content\": \"1: 原文 😀\", \"artifact_id\": \"again\", \"completed_at\": \"later\", \"requested_end\": 999, \"job_id\": \"two\", \"tests\": 13, \"failures\": 0, \"exit_code\": 0, \"state\": \"COMPLETED\"}",
+        "sha256": "08fced2f015de4c877e137ad85f2f9f1141e7ff4afab9344ac829f309f4cc9aa"
+      },
+      "applicability": {}
+    },
+    "expected_key": "{\"content\":{\"content\":\"1: 原文 😀\",\"end\":1,\"exit_code\":0,\"failures\":0,\"file_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"operation\":\"poll_test\",\"path\":\"src/A.java\",\"profile\":\"project-workspace/1\",\"requested_end\":999,\"schema_version\":\"verification-receipt/1\",\"start\":1,\"state\":\"COMPLETED\",\"tests\":13,\"workspace\":\"owned\",\"workspace_revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"kind\":\"controlled_test\",\"snapshot_kind\":\"test_observation\",\"valid_at\":{\"status\":null,\"value\":null},\"version\":{\"status\":null,\"value\":null}}"
+  },
+  {
+    "name": "duplicate-json-stays-literal",
+    "evidence": {
+      "source": {
+        "kind": "controlled_test",
+        "locator": {
+          "kind": "test_result"
+        }
+      },
+      "snapshot": {
+        "kind": "test_observation",
+        "text": "{\"schema_version\":\"verification-receipt/1\",\"profile\":\"project-workspace/1\",\"operation\":\"read\",\"content\":\"a\",\"content\":\"b\"}",
+        "sha256": "5d88eb973ffa26745216a6fe3e686d0105f4cd2553077a4ab3061bd638714464"
+      },
+      "applicability": {}
+    },
+    "expected_key": "{\"content\":\"5d88eb973ffa26745216a6fe3e686d0105f4cd2553077a4ab3061bd638714464\",\"kind\":\"controlled_test\",\"snapshot_kind\":\"test_observation\",\"valid_at\":{\"status\":null,\"value\":null},\"version\":{\"status\":null,\"value\":null}}"
+  }
+]

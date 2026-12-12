@@ -16,6 +16,7 @@ from referencing import Registry
 from .agent_decision_instruction import POLICY_VERSION as POLICY_VERSION
 from .agent_decision_instruction import SUPPORTED_POLICIES
 from .agent_diagnostics import safe_check_code, safe_requirement_code, safe_segment_diagnostic
+from .agent_identity import DIRECT_BINDING_FIELDS, native_request_role
 from .agent_json import FINISH_REASONS
 from .agent_model import MODEL_RULES, AgentModel, AgentModelFailure, OpenAIAgentModel
 from .agent_protocol import AgentRunBudget, ModelRequest, ModelResult
@@ -116,6 +117,8 @@ class SqlAgentLedger:
         input_reserved,
         output_reserved,
         budget,
+        *,
+        tool_lane=None,
     ):
         ambiguous = False
         async with self.repository.pool.connection() as conn:
@@ -188,6 +191,13 @@ class SqlAgentLedger:
                         > min(stored.max_output_tokens, budget.max_output_tokens)
                     ):
                         raise RunBudgetExceededError("Agent 统一调用或 token 准入额度耗尽")
+                    if tool_lane is not None:
+                        from .project_completion_tools import Lane, Reserved
+
+                        if kind != "TOOL" or purpose != "TOOL" or type(tool_lane) is not Lane:
+                            raise ValueError("Invalid server-owned TOOL admission lane")
+                        if not tool_lane.fits(totals["tool_calls"], tool_cap):
+                            raise Reserved(key, tool_lane, totals["tool_calls"], tool_cap)
                     attempt = latest["attempt"] + 1 if latest else 1
                     await conn.execute(
                         """INSERT INTO agent_research_operation
@@ -301,6 +311,159 @@ class SqlAgentLedger:
             "currency": "CNY",
         }
 
+    async def verified_project_read_parent(self, run_id, claim_token, task_id, parent_call_id):
+        """Read a live-authorized owned MCP parent, including before child replay.
+
+        MCP task_id is the exact tool-call alias, not the native research goal.
+        SQL verifies that the native goal is live in this run; only the trusted
+        checkpoint descriptor can bind that goal to the historical parent. A
+        recovered lease need not equal the immutable parent's old claim token.
+        Java can commit MCP completion and parent settlement before the Python
+        wrapper leaves STARTED; wrapper cache status is not native authority.
+        This read grants no lasting permit and reserves no operation or budget.
+        """
+        from copy import deepcopy
+
+        def denied():
+            return WorkflowExecutionError(
+                "Project read parent authorization unavailable",
+                error_code="PROJECT_READ_AUTHORIZATION_DENIED",
+            )
+
+        for value, maximum in ((run_id, 64), (claim_token, 128), (task_id, 64),
+                               (parent_call_id, 160)):
+            if type(value) is not str or not 1 <= len(value) <= maximum:
+                raise denied()
+        try:
+            async with self.repository.pool.connection() as conn:
+                async with conn.transaction():
+                    await self.repository._lock_active_budget_run(conn, run_id, claim_token)
+                    cursor = await conn.execute(
+                        """SELECT receipt.mcp_safe_result
+                        FROM agent_workflow_run AS run
+                        JOIN agent_workflow_grant AS grant_row
+                          ON grant_row.run_id=run.run_id AND grant_row.grant_id=run.grant_id
+                        JOIN agent_research_task AS task
+                          ON task.run_id=run.run_id AND task.task_id=%s
+                        JOIN agent_workflow_tool_receipt AS receipt
+                          ON receipt.run_id=run.run_id AND receipt.call_id=%s
+                        JOIN agent_research_operation AS operation
+                          ON operation.run_id=run.run_id
+                          AND operation.operation_key=receipt.call_id
+                        WHERE run.run_id=%s
+                          AND run.status IN ('PLANNING','WORKING','REVIEWING','SYNTHESIZING')
+                          AND NOT run.cancel_requested AND run.lease_until>clock_timestamp()
+                          AND run.deadline_at>clock_timestamp()
+                          AND grant_row.subject=run.user_id
+                          AND grant_row.revoked_at IS NULL
+                          AND grant_row.expires_at>clock_timestamp()
+                          AND run.requested_scopes @>
+                            ARRAY['run_verification','read_source']::text[]
+                          AND grant_row.scopes @> ARRAY['run_verification','read_source']::text[]
+                          AND task.status<>'cancelled'
+                          AND receipt.task_id=receipt.call_id
+                          AND receipt.tool_name='run_verification'
+                          AND receipt.mcp_execution_status='COMPLETED'
+                          AND operation.kind='TOOL' AND operation.purpose='TOOL'
+                          AND operation.status='SETTLED'
+                          AND operation.attempt=(
+                            SELECT max(latest.attempt) FROM agent_research_operation AS latest
+                            WHERE latest.run_id=run.run_id
+                              AND latest.operation_key=receipt.call_id)""",
+                        (task_id, parent_call_id, run_id),
+                    )
+                    row = await cursor.fetchone()
+        except BudgetClaimConflictError:
+            raise denied() from None
+        body = row.get("mcp_safe_result") if row is not None else None
+        if (type(body) is not dict or body.get("success") is not True
+                or body.get("tool") != "run_verification"
+                or type(body.get("evidence")) is not list or not body["evidence"]
+                or any(type(item) is not dict for item in body["evidence"])):
+            raise denied()
+        return deepcopy(body)
+
+    async def recorded_check_failure(self, run_id, claim_token, key):
+        """Read classification only after durable failure settlement and current lease checks."""
+        async with self.repository.pool.connection() as conn:
+            async with conn.transaction():
+                await self.repository._lock_active_budget_run(conn, run_id, claim_token)
+                cursor = await conn.execute(
+                    """SELECT kind,purpose,status,actual_usage FROM agent_research_operation
+                    WHERE run_id=%s AND operation_key=%s ORDER BY attempt DESC LIMIT 1""",
+                    (run_id, key),
+                )
+                row = await cursor.fetchone()
+        if not row or (row["kind"], row["purpose"], row["status"]) != (
+            "MODEL", "CHECK", "UNKNOWN"
+        ):
+            return None
+        usage = row["actual_usage"]
+        return usage.get("model_failure") if type(usage) is dict else None
+
+    async def recorded_schema_failure(self, run_id, claim_token, key, purpose):
+        """Read a durable failed decision identity without reopening its UNKNOWN key."""
+        async with self.repository.pool.connection() as conn:
+            async with conn.transaction():
+                await self.repository._lock_active_budget_run(conn, run_id, claim_token)
+                cursor = await conn.execute(
+                    """SELECT kind,purpose,status,request_hash,actual_usage
+                    FROM agent_research_operation WHERE run_id=%s AND operation_key=%s
+                    ORDER BY attempt DESC LIMIT 1""", (run_id, key),
+                )
+                row = await cursor.fetchone()
+        if purpose != "DECISION" or not row or (
+            row["kind"], row["purpose"], row["status"]
+        ) != ("MODEL", purpose, "UNKNOWN"):
+            return None
+        usage = row["actual_usage"]
+        return {
+            "request_hash": row["request_hash"],
+            "failure": usage.get("model_failure") if type(usage) is dict else None,
+        }
+
+    async def native_criterion_freeze(self, run_id, claim_token, task_id, criterion_ids):
+        """Read native immutability bindings; no transaction survives this call."""
+        if not criterion_ids or len(set(criterion_ids)) != len(criterion_ids):
+            raise WorkflowExecutionError(
+                "完成标准选择无效", error_code="AGENT_CRITERION_MISSING"
+            )
+        async with self.repository.pool.connection() as conn:
+            async with conn.transaction():
+                await self.repository._lock_active_budget_run(conn, run_id, claim_token)
+                cursor = await conn.execute(
+                    """SELECT criterion_id,expected_claim,expected_hash,investigation
+                    FROM agent_research_criterion WHERE run_id=%s AND task_id=%s
+                    AND criterion_id=ANY(%s) ORDER BY criterion_index""",
+                    (run_id, task_id, list(criterion_ids)),
+                )
+                rows = [dict(row) for row in await cursor.fetchall()]
+        if {row["criterion_id"] for row in rows} != set(criterion_ids):
+            raise WorkflowExecutionError(
+                "完成标准缺少原生绑定", error_code="AGENT_CRITERION_MISSING"
+            )
+        return rows
+
+    async def settled_model_receipt(self, run_id, claim_token, key, purpose):
+        """Inspect a settled receipt only; this never admits or invokes a provider."""
+        async with self.repository.pool.connection() as conn:
+            async with conn.transaction():
+                await self.repository._lock_active_budget_run(conn, run_id, claim_token)
+                cursor = await conn.execute(
+                    """SELECT kind,purpose,status,request_hash,safe_result,input_reserved
+                    FROM agent_research_operation WHERE run_id=%s AND operation_key=%s
+                    ORDER BY attempt DESC LIMIT 1""", (run_id, key),
+                )
+                row = await cursor.fetchone()
+        if purpose != "DECISION" or not row or (
+            row["kind"], row["purpose"], row["status"]
+        ) != ("MODEL", purpose, "SETTLED"):
+            return None
+        return {
+            "request_hash": row["request_hash"], "result": row["safe_result"],
+            "input_reserved": row["input_reserved"],
+        }
+
     async def save_tasks(self, run_id, claim_token, tasks):
         from .agent_completion import ensure_criteria
 
@@ -407,13 +570,29 @@ class SqlAgentLedger:
                     # Bind canonical storage to the actual settled declaration, including
                     # v2 server mapping provenance. Legacy declarations keep their meaning.
                     cursor = await conn.execute(
-                        "SELECT question FROM agent_workflow_run WHERE run_id=%s", (run_id,)
+                        "SELECT question,context_snapshot FROM agent_workflow_run WHERE run_id=%s",
+                        (run_id,),
                     )
-                    question = (await cursor.fetchone())["question"]
+                    native = await cursor.fetchone()
+                    question = native["question"]
+                    from .agent_requirement_text import native_policy_matches
+
+                    if not native_policy_matches(
+                        native.get("context_snapshot") or {},
+                        receipt["safe_result"].get("request_binding", {}),
+                    ):
+                        raise WorkflowExecutionError(
+                            "Requirement text policy differs from native run",
+                            error_code="REQUIREMENT_TEXT_POLICY_INVALID",
+                        )
+                    project_context = (
+                        {'native_context': native.get('context_snapshot') or {}}
+                        if 'project_operation_contract' in receipt['safe_result'].get(
+                            'request_binding', {}) else {})
                     freeze_requirements(
                         run_id,
                         question,
-                        declaration_drafts(question, receipt["safe_result"]),
+                        declaration_drafts(question, receipt["safe_result"], **project_context),
                         existing=manifest,
                     )
                     await conn.execute(
@@ -524,6 +703,135 @@ class AgentBudgetGateway:
         self.run_id, self.claim_token, self.budget = run_id, claim_token, budget
         self.ledger, self.model, self.guard = ledger, model, guard
         self.validate_memory = validate_memory
+        self.tool_lane = None
+        self.before_tool = None
+
+    def _decision_request_hash(self, request):
+        """Use exactly the transport identity used by model_call, without invocation."""
+        from .agent_decision_repair import READABLE_NAMES
+
+        ModelRequest.model_validate(request.model_dump(by_alias=True))
+        if request.name not in READABLE_NAMES:
+            raise ValueError("Unsupported decision receipt name")
+        encoded = (
+            self.model.prepare(request).identity
+            if isinstance(self.model, OpenAIAgentModel)
+            else canonical({
+                **request.model_dump(mode="json", by_alias=True),
+                "rules": MODEL_RULES, "transport": "fixture-invoke/1",
+            }).encode()
+        )
+        return hashlib.sha256(encoded).hexdigest()
+
+    async def recorded_schema_failure(self, key, purpose, request):
+        """Identity-bound, read-only classification; never relax UNKNOWN resubmission."""
+        from .agent_decision_repair import (
+            PROJECT_ENCODING_POLICIES,
+            PROJECT_RECOVERY_POLICIES,
+            repairable_failure,
+        )
+
+        await self.guard()
+        read = getattr(self.ledger, "recorded_schema_failure", None)
+        if purpose != "DECISION" or not callable(read):
+            return None
+        try:
+            digest = self._decision_request_hash(request)
+        except (ValueError, AgentModelFailure):
+            return None
+        recorded = await read(self.run_id, self.claim_token, key, purpose)
+        if type(recorded) is not dict or recorded.get("request_hash") != digest:
+            return None
+        policy = request.request_binding.get('project_model_recovery')
+        classification = repairable_failure(
+            recorded.get("failure"), allow_empty=policy in PROJECT_RECOVERY_POLICIES,
+            allow_project_encoding=policy in PROJECT_ENCODING_POLICIES)
+        if classification is None:
+            from .project_question_recovery import coverage_failure
+            classification = coverage_failure(request, recorded.get('failure'))
+        return (
+            {"failure_kind": "SCHEMA", "retryable": False, **classification}
+            if classification is not None else None
+        )
+
+    async def native_criterion_freeze(self, task_id, criterion_ids):
+        await self.guard()
+        read = getattr(self.ledger, "native_criterion_freeze", None)
+        if not callable(read):
+            raise WorkflowExecutionError(
+                "原生完成标准校验不可用", error_code="AGENT_CRITERION_MISSING"
+            )
+        return await read(self.run_id, self.claim_token, task_id, criterion_ids)
+
+    async def settled_model_receipt(self, key, purpose, request):
+        await self.guard()
+        read = getattr(self.ledger, "settled_model_receipt", None)
+        if purpose != "DECISION" or not callable(read):
+            return None
+        try:
+            digest = self._decision_request_hash(request)
+        except (ValueError, AgentModelFailure):
+            return None
+        recorded = await read(self.run_id, self.claim_token, key, purpose)
+        if type(recorded) is not dict or recorded.get("request_hash") != digest:
+            return None
+        needs_memory = (
+            any(
+                kind in request.payload
+                for kind in (
+                    "prior_progress",
+                    "recalled_progress",
+                    "personal_memory",
+                    "long_term_memory",
+                )
+            )
+            or request.payload.get("conversation_context", {}).get("schema_version")
+            == "conversation-referents/2"
+        )
+        if needs_memory:
+            if self.validate_memory is None:
+                raise WorkflowExecutionError(
+                    "Saved progress validator unavailable",
+                    error_code="RESEARCH_MEMORY_UNAVAILABLE",
+                )
+            try:
+                await self.validate_memory()
+            except WorkflowExecutionError:
+                await self.guard()
+                raise
+            await self.guard()
+        try:
+            result = ModelResult.model_validate(recorded["result"])
+            if isinstance(self.model, OpenAIAgentModel):
+                self.model.identity_receipt(request, self.model.prepare(request), result)
+            if (
+                any(result.request_binding.get(k) != v for k, v in request.request_binding.items())
+                or result.request_binding.get("response_sha256")
+                != hashlib.sha256(canonical(result.value).encode()).hexdigest()
+            ):
+                return None
+            self.validate_result(request, result, None)
+            reserved = recorded.get("input_reserved")
+            if type(reserved) is not int or reserved < 0:
+                return None
+            self.check_bounds(result, reserved, request.max_output_tokens)
+        except (ValueError, ResultValidationError, AgentModelFailure):
+            return None
+        return result
+
+    async def recorded_check_failure(self, key):
+        """Expose only repairable fixed metadata; UNKNOWN replay fences remain unchanged."""
+        from .agent_verifier import repairable_failure
+
+        await self.guard()
+        read = getattr(self.ledger, "recorded_check_failure", None)
+        if not callable(read):
+            return None
+        failure = await read(self.run_id, self.claim_token, key)
+        classification = repairable_failure(failure)
+        if classification is None:
+            return None
+        return {"failure_kind": "SCHEMA", "retryable": False, **classification}
 
     @staticmethod
     def classify_model_failure(
@@ -536,6 +844,9 @@ class AgentBudgetGateway:
         request=None,
         request_hash=None,
     ):
+        from .agent_decision_repair import PROJECT_ENCODING_POLICIES
+        from .project_action import ProjectOperationEncodingError
+
         failure_kind, error_class, retryable, status_code, paths = (
             "SCHEMA",
             "validator_rejected",
@@ -592,6 +903,13 @@ class AgentBudgetGateway:
                         SAFE_FIELDS,
                         pydantic=True,
                     )
+            elif (
+                request is not None
+                and request.request_binding.get('project_model_recovery')
+                in PROJECT_ENCODING_POLICIES
+                and isinstance(error, ProjectOperationEncodingError)
+            ):
+                error_class = 'project_operation_encoding'
             elif isinstance(error, RequirementError):
                 domain_code = safe_requirement_code(error.code)
                 error_class = "requirement_validation"
@@ -624,6 +942,18 @@ class AgentBudgetGateway:
             "error_class": error_class,
             "retryable": retryable,
         }
+        if (failure_kind == 'INTERNAL' and request is not None
+                and request.request_binding.get('project_model_recovery')
+                in PROJECT_ENCODING_POLICIES):
+            from .agent_diagnostics import internal_failure_diagnostic
+            try:
+                diagnostic = internal_failure_diagnostic(error)
+            except Exception:
+                # Diagnostic extraction cannot prevent the real call from settling UNKNOWN.
+                diagnostic = None
+            if diagnostic is not None:
+                metadata['internal_diagnostic'] = diagnostic
+                failure.internal_diagnostic = diagnostic
         if failure.validation_stage is not None:
             metadata["validation_stage"] = failure.validation_stage
         if failure.domain_error_code is not None:
@@ -696,6 +1026,32 @@ class AgentBudgetGateway:
             # model_copy(update=...) bypasses DTO validation. Enforce purpose here
             # before encoding, reservation or any provider invocation.
             ModelRequest.model_validate(request.model_dump(by_alias=True))
+            from .project_context_capacity import enabled_request, provider_context_admitted
+            expanded_capacity = enabled_request(request)
+            if expanded_capacity and not (
+                purpose == "DECISION" and getattr(self.budget, "project_engineering", False)
+                and isinstance(self.model, OpenAIAgentModel)
+            ):
+                raise ValueError("Expanded context capacity purpose is not authorized")
+            native_role = native_request_role(request)
+            if native_role is not None and (
+                purpose != {
+                    "decision": "DECISION", "draft_curation": "DECISION",
+                    "evidence_check": "CHECK", "context_summary": "SUMMARY",
+                }[native_role]
+                or DIRECT_BINDING_FIELDS.intersection(request.request_binding)
+            ):
+                raise ValueError("Native model purpose or receipt ownership invalid")
+            personal_hash = request.request_binding.get("personal_memory_sha256")
+            if "personal_memory" in request.payload:
+                if (
+                    not isinstance(personal_hash, str)
+                    or len(personal_hash) != 64
+                    or any(c not in "0123456789abcdef" for c in personal_hash)
+                ):
+                    raise ValueError("Personal memory request binding is missing or invalid")
+            elif personal_hash is not None:
+                raise ValueError("Personal memory request binding has no sent projection")
             policy = request.request_binding.get("instruction_policy")
             if policy is not None and policy not in SUPPORTED_POLICIES:
                 raise ValueError("Unknown instruction policy")
@@ -714,16 +1070,34 @@ class AgentBudgetGateway:
                 and not (
                     purpose == "DECISION"
                     and request.name == "AgentDecision"
-                    and request.max_output_tokens <= 2048
                     and request.request_binding.get("context_encoding") == "shared-context-values/1"
+                    and (request.max_output_tokens <= 2048 or (
+                        getattr(self.budget, 'project_engineering', False)
+                        and request.max_output_tokens <= 8192
+                        and request.request_binding.get('project_operation_contract')
+                        == 'project-operation/1'
+                        and request.request_binding.get('project_reasoning_policy')
+                        in {'project-reasoning-high/1', 'project-reasoning-low/1',
+                            'project-reasoning-adaptive/1'}
+                        and (request.request_binding.get('project_reasoning_policy')
+                             != 'project-reasoning-adaptive/1'
+                             or request.request_binding.get('project_reasoning_effort')
+                             in {'low', 'high'})
+                        and request.request_binding.get('memory_reliability_policy')
+                        == 'memory-reliability/10'
+                        and policy == 'agent-obligation-instruction/4'))
                 )
             ):
                 raise ValueError("Expanded output purpose is not authorized")
+            if purpose == 'CHECK' and request.max_output_tokens > 4096:
+                raise ValueError('CHECK output remains bounded at 4096')
             request = request.model_copy(deep=True)
             if isinstance(self.model, OpenAIAgentModel):
                 prepared = self.model.prepare(request)
                 encoded_request = prepared.identity
                 input_reserved = len(prepared.wire) + 1024
+                if not provider_context_admitted(request, input_reserved):
+                    raise AgentModelFailure("request_oversized", "SCHEMA")
             else:
                 request_data = {
                     **request.model_dump(mode="json", by_alias=True),
@@ -750,7 +1124,13 @@ class AgentBudgetGateway:
             # Revalidate on every planning attempt, including settled replay and retries.
             # This local check is not an atomic check-and-send or a revocation permit.
             needs_memory = purpose in {"DECISION", "SUMMARY"} and any(
-                kind in request.payload for kind in ("prior_progress", "recalled_progress")
+                kind in request.payload
+                for kind in (
+                    "prior_progress",
+                    "recalled_progress",
+                    "personal_memory",
+                    "long_term_memory",
+                )
             )
             if purpose in {"DECISION", "SUMMARY"}:
                 needs_memory = (
@@ -799,6 +1179,14 @@ class AgentBudgetGateway:
                 result = ModelResult.model_validate(reservation["replay"])
                 self.check_bounds(result, input_reserved, request.max_output_tokens)
                 try:
+                    if prepared is not None:
+                        self.model.identity_receipt(request, prepared, result)
+                    if personal_hash is not None and (
+                        result.request_binding.get("personal_memory_sha256") != personal_hash
+                        or result.request_binding.get("response_sha256")
+                        != hashlib.sha256(canonical(result.value).encode()).hexdigest()
+                    ):
+                        raise ValueError("Personal memory replay binding differs")
                     if quote_encoding or request.request_binding.get("planner_contract") in {
                         PLANNER_VERSION,
                         "agent-planning-obligations/3",
@@ -827,6 +1215,17 @@ class AgentBudgetGateway:
                         self.validate_result(request, wire_result, validate)
                         try:
                             reconstructed = canonicalize(wire_value) if canonicalize else None
+                            if (
+                                request.request_binding.get('project_operation_contract')
+                                == 'project-operation/1'
+                            ):
+                                from .project_action import restore_legacy_query_order
+                                restored = restore_legacy_query_order(wire_value, reconstructed,
+                                                                      result.value)
+                                if restored is not wire_value:
+                                    wire_value = restored
+                                    wire_result = result.model_copy(update={'value': wire_value})
+                                    reconstructed = canonicalize(wire_value)
                         except Exception as error:
                             raise ResultValidationError(error, "planning_requirements") from None
                         if canonicalize is None or canonical(reconstructed) != canonical(
@@ -864,6 +1263,10 @@ class AgentBudgetGateway:
                     if prepared is not None
                     else await self.model.invoke(request)
                 )
+                provider_binding = (
+                    self.model.identity_receipt(request, prepared, result)
+                    if prepared is not None else {}
+                )
                 self.validate_result(request, result, validate)
                 stored_result = result
                 extra_binding = {}
@@ -889,6 +1292,7 @@ class AgentBudgetGateway:
                     update={
                         "request_binding": {
                             **request.request_binding,
+                            **provider_binding,
                             **extra_binding,
                             "response_sha256": hashlib.sha256(
                                 canonical(stored_result.value).encode()
@@ -967,9 +1371,16 @@ class AgentBudgetGateway:
         raise AssertionError("bounded model admission loop exited without a result")
 
     async def tool_call(
-        self, key, purpose, payload, invoke: Callable[[], Awaitable[dict[str, Any]]]
+        self,
+        key,
+        purpose,
+        payload,
+        invoke: Callable[[], Awaitable[dict[str, Any]]],
+        *,
+        tool_lane=None,
     ):
         await self.guard()
+        lane = (self.tool_lane if tool_lane is None else tool_lane) if purpose == "TOOL" else None
         reservation = await self.ledger.reserve(
             self.run_id,
             self.claim_token,
@@ -980,10 +1391,15 @@ class AgentBudgetGateway:
             0,
             0,
             self.budget,
+            **({"tool_lane": lane} if lane is not None else {}),
         )
         if reservation["replay"] is not None:
+            if self.before_tool is not None:
+                await self.before_tool()
             return reservation["replay"]
         try:
+            if self.before_tool is not None:
+                await self.before_tool()
             result = await invoke()
             await self.guard()
             await self.ledger.settle(

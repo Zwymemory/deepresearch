@@ -15,6 +15,7 @@ from .evidence_check import (
     canonical,
     checked_request,
     parse_verifier_response,
+    payload_limit,
     response_schema,
 )
 
@@ -32,6 +33,15 @@ def encoding_for(request):
     )
 
 
+def selected_encoding(request, encoding):
+    """Explicit model-only override; the native request and its hash stay unchanged."""
+    if encoding is None:
+        return encoding_for(request)
+    if encoding not in SUPPORTED_ENCODINGS:
+        raise EvidenceCheckError("CHECK_REQUEST_INVALID")
+    return encoding
+
+
 def paragraphs(text):
     # Include empty lines: joining every row reconstructs the snapshot exactly.
     rows, start = [], 0
@@ -41,20 +51,32 @@ def paragraphs(text):
     return rows
 
 
-def model_payload(request, request_hash):
-    checked_request(request, request_hash)
+def model_payload(request, request_hash, *, encoding=None, payload_policy=None):
+    checked_request(request, request_hash, payload_policy=payload_policy)
     payload = copy.deepcopy(request)
     for source in payload["evidence"]:
         snapshot = source["snapshot"]
         snapshot["paragraphs"] = [
             {"id": row["id"], "text": row["text"]} for row in paragraphs(snapshot.pop("text"))
         ]
-    payload["quote_encoding"] = encoding_for(request)
+    payload["quote_encoding"] = selected_encoding(request, encoding)
     return payload
 
 
-def model_schema(request):
+def model_schema(request, *, encoding=None, factual_coverage=False, coverage_encoding=None):
     schema = response_schema(request)
+    if factual_coverage:
+        from . import evidence_coverage
+
+        if evidence_coverage.encoding(coverage_encoding) == evidence_coverage.TOP_LEVEL_VERSION:
+            schema["properties"]["factual_coverage"] = keyed_object({
+                row["claim_id"]: evidence_coverage.schema() for row in request["claims"]
+            })
+            schema["required"].append("factual_coverage")
+        else:
+            claim = schema["properties"]["claims"]["items"]
+            claim["properties"]["factual_coverage"] = evidence_coverage.schema()
+            claim["required"].append("factual_coverage")
     relation = schema["properties"]["claims"]["items"]["properties"]["relations"]["items"]
     relation["properties"]["quote"] = {
         "type": "object",
@@ -65,7 +87,7 @@ def model_schema(request):
         "required": ["start_paragraph", "end_paragraph"],
         "additionalProperties": False,
     }
-    if encoding_for(request) == KEYED_ENCODING:
+    if selected_encoding(request, encoding) == KEYED_ENCODING:
         # Exactly one slot per current claim/source pair. Multiple supporting
         # paragraphs share a single range; they must not become duplicate sources.
         relation["properties"].pop("evidence_id")
@@ -91,7 +113,7 @@ def keyed_object(properties):
     }
 
 
-def instruction(original, request=None):
+def instruction(original, request=None, *, encoding=None):
     start = original.index("Quote the COMPLETE original paragraph(s),")
     end = original.index("If language or scope cannot be established", start)
     original = (
@@ -116,7 +138,7 @@ def instruction(original, request=None):
         "those exact examples. Assess their factual basis and do not imply unexecuted "
         "code was tested. A source restriction conflict is still a real gap."
     )
-    if request is not None and encoding_for(request) == KEYED_ENCODING:
+    if request is not None and selected_encoding(request, encoding) == KEYED_ENCODING:
         result = result.replace(ENCODING, KEYED_ENCODING)
         result += (
             "\nOUTPUT SHAPE evidence-paragraph-map/1: claims is an OBJECT keyed by the "
@@ -133,15 +155,21 @@ def instruction(original, request=None):
     return result
 
 
-def expand(value, request, request_hash):
-    checked_request(request, request_hash)
+def expand(
+    value, request, request_hash, *, encoding=None, factual_coverage=False, coverage_encoding=None,
+    payload_policy=None,
+):
+    checked_request(request, request_hash, payload_policy=payload_policy)
     result = copy.deepcopy(value)
     sources = {source["evidence_id"]: source for source in request["evidence"]}
     try:
-        if encoding_for(request) == KEYED_ENCODING:
+        if selected_encoding(request, encoding) == KEYED_ENCODING:
             from jsonschema import Draft202012Validator
 
-            if not Draft202012Validator(model_schema(request)).is_valid(result):
+            if not Draft202012Validator(model_schema(
+                request, encoding=encoding, factual_coverage=factual_coverage,
+                coverage_encoding=coverage_encoding,
+            )).is_valid(result):
                 raise ValueError("keyed shape")
             result["claims"] = [
                 {"claim_id": claim["claim_id"], **result["claims"][claim["claim_id"]]}
@@ -174,11 +202,28 @@ def expand(value, request, request_hash):
                     "text": quoted,
                     "sha256": hashlib.sha256(quoted.encode()).hexdigest(),
                 }
+            if factual_coverage:
+                from . import evidence_coverage
+
+                if (
+                    evidence_coverage.encoding(coverage_encoding)
+                    == evidence_coverage.TOP_LEVEL_VERSION
+                ):
+                    claim["factual_coverage"] = result["factual_coverage"][claim["claim_id"]]
+                evidence_coverage.project(claim)
+        if factual_coverage:
+            from . import evidence_coverage
+
+            if evidence_coverage.encoding(coverage_encoding) == evidence_coverage.TOP_LEVEL_VERSION:
+                result.pop("factual_coverage")
     except (KeyError, TypeError, ValueError, IndexError):
         raise EvidenceCheckError("CHECK_QUOTE_BINDING_INVALID") from None
     # Existing independent validator still checks all IDs, relations, scope alignment,
     # complete paragraphs, Unicode offsets, content hashes, and overall size limits.
-    parse_verifier_response(canonical(result), request, request_hash)
+    parse_verifier_response(
+        canonical(result, max_bytes=payload_limit(request, payload_policy)), request, request_hash,
+        payload_policy=payload_policy,
+    )
     return result
 
 

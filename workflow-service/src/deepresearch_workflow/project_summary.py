@@ -54,14 +54,30 @@ def byte_size(value):
 
 
 def policy_for(state):
+    from .project_context_capacity import SHARED_BYTES, enabled_state
+    expanded_capacity = enabled_state(state)
     raw = state.get("context_snapshot", {}).get("project_summary_policy")
     # Old frozen runs retain their original behavior. Java freezes policy on new runs.
     if raw is None:
         return {**DEFAULT_POLICY, "enabled": False}
     policy = {**DEFAULT_POLICY, **raw}
+    from .context_references import policy_for_state
+    reference_policy = policy_for_state(state)
+    if reference_policy:
+        policy["context_reference_policy"] = reference_policy
+    binding = state.get("context_snapshot", {}).get("code_workspace_binding") or {}
+    max_budget = (
+        81920
+        if binding.get("memory_projection")
+        in {"project-working-memory/1", "project-working-memory/2"}
+        and binding.get("operation_contract") == "project-operation/1"
+        else 64000
+    )
+    if expanded_capacity:
+        max_budget = SHARED_BYTES
     for name, low, high in [
         ("trigger_bytes", 1000, 60000),
-        ("budget_bytes", 2000, 64000),
+        ("budget_bytes", 2000, max_budget),
         ("recent_records", 1, 8),
         ("max_excerpt_chars", 200, 4000),
     ]:
@@ -111,7 +127,7 @@ def material(state, payload, policy):
             "findings",
             ["prior_context", "recentConversation", index],
         )
-    older = state.get("observations", [])[:-recent]
+    older = payload.get("observation_history", state.get("observations", []))[:-recent]
     for index, item in enumerate(older):
         # Large evidence/check objects are retained by their own authoritative tables.
         value = {
@@ -135,6 +151,8 @@ def baseline(state, payload, policy):
     if state.get("planner_contract") in {PLANNER_VERSION, OBLIGATION_PLANNER}:
         result.pop("original_question", None)
         result["question_segments"] = question_segments(state["question"])
+    if "observation_history" in result:
+        return result
     result["observation_history"] = [
         {
             k: copy.deepcopy(v)
@@ -570,6 +588,17 @@ class ProjectSummaryCoordinator:
                 },
                 request_binding={"source_sha256": source_hash, "summary_contract": VERSION},
             )
+            native_policy = state.get("context_snapshot", {}).get("memory_reliability_policy")
+            if native_policy in {
+                "memory-reliability/8", "memory-reliability/9", "memory-reliability/10",
+            } and (
+                state.get("instruction_policy") == "agent-obligation-instruction/4"
+            ):
+                request = request.model_copy(update={"request_binding": {
+                    **request.request_binding,
+                    "memory_reliability_policy": native_policy,
+                    "instruction_policy": "agent-obligation-instruction/4",
+                }})
 
             def validate(value):
                 assemble(state, sources, segments, value["selected_segment_ids"], policy)
@@ -603,7 +632,11 @@ class ProjectSummaryCoordinator:
 
     async def prepare_shared(self, state, raw, policy, gateway):
         await gateway.guard()
-        if any(kind in raw for kind in ("prior_progress", "recalled_progress")):
+        if (
+            any(kind in raw for kind in ("prior_progress", "recalled_progress", "personal_memory"))
+            or raw.get("conversation_context", {}).get("schema_version")
+            == "conversation-referents/2"
+        ):
             if gateway.validate_memory is None:
                 raise WorkflowExecutionError(
                     "Saved progress validator unavailable", error_code="RESEARCH_MEMORY_UNAVAILABLE"
@@ -657,6 +690,8 @@ def shared_summary(state, raw, sources, policy):
         projection_sha256=digest(raw),
         coverage_note="Lossless shared values; all projected originals retained. Not verification.",
     )
+    if policy.get("context_reference_policy"):
+        summary["context_reference_policy"] = policy["context_reference_policy"]
     summary.pop("summary_sha256", None)
     summary["summary_sha256"] = digest(summary)
     return summary
@@ -666,9 +701,12 @@ def shared_payload(raw, summary):
     from .context_dictionary import pack
 
     # Keep navigation readable without omitting it from measured input bytes.
-    fields = {key: value for key, value in raw.items() if key != "current_work_summary"}
-    result = pack(fields)
-    if "current_work_summary" in raw:
+    compact = (raw.get("projection_notes", {}).get("working_memory")
+               in {"project-working-memory/1", "project-working-memory/2"})
+    fields = {key: value for key, value in raw.items()
+              if compact or key != "current_work_summary"}
+    result = pack(fields, compact=compact, reference_policy=summary.get("context_reference_policy"))
+    if not compact and "current_work_summary" in raw:
         result["current_work_summary"] = copy.deepcopy(raw["current_work_summary"])
     # Scope/history/checks are already present in full through reversible refs.
     # Do not duplicate their display-only sections in the actual planner input.

@@ -16,6 +16,19 @@ class WebSearchToolTest {
     private final TavilySearchClient client = mock(TavilySearchClient.class);
     private final WebSearchTool tool = new WebSearchTool(client, 3);
 
+    @Test void knownUrlIsAnUnreadCandidateNotAFabricatedSearchResult() {
+        var result=tool.executeChecked("https://docs.python.org/3/library/functools.html#functools.lru_cache");
+        assertThat(result.sourceIds()).containsExactly("https://docs.python.org/3/library/functools.html");
+        assertThat(result.sourceSnapshots()).isEmpty();
+        assertThat(result.content()).contains("尚未读取", "functools.lru_cache", "UNTRUSTED_DATA");
+        org.mockito.Mockito.verifyNoInteractions(client);
+    }
+    @Test void unsafeUrlSyntaxNeverReachesSearchProviderOrReader() {
+        for(String value:List.of("https://user:password@example.invalid/", "https://example.org:9000/", "https://example.org/#x');script"))
+            assertThatThrownBy(()->tool.executeChecked(value)).isInstanceOf(WebSearchTool.SearchFailure.class);
+        org.mockito.Mockito.verifyNoInteractions(client);
+    }
+
     @Test
     void formatsResultsTruncatesContentAndRedactsSecrets() {
         when(client.searchChecked("query", 3)).thenReturn(new TavilySearchClient.SearchOutcome("OK", List.of(new SearchHit(

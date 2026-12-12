@@ -22,6 +22,8 @@ public class AgentPublicationController {
     private final EvidenceService evidence;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private ProjectWorkspaceService projects;
     public AgentPublicationController(AgentEvidenceAuthority authority,EvidenceService evidence,JdbcTemplate db,
                                       org.springframework.transaction.PlatformTransactionManager manager) {
         this.authority=authority;this.evidence=evidence;this.db=db;this.tx=new TransactionTemplate(manager);
@@ -44,7 +46,12 @@ public class AgentPublicationController {
                 if (!row.get("status").equals("COMPLETED")) throw new EvidenceException("PUBLICATION_RESULT_UNKNOWN");
                 try {
                     var priorResult=JSON.readTree((String)row.get("result"));
+                    if(projects!=null && priorResult.path("terminal_status").asText().equals("SUCCEEDED")
+                            && !canonical(projects.publicationReview(g.principal(),g.runId())).equals(canonical(priorResult.path("project_workspace_review"))))
+                        throw new EvidenceException("REPORT_STATE_CHANGED");
                     if (!canonical(authority.reportState(g)).equals(canonical(priorResult.path("research_state"))))
+                        throw new EvidenceException("REPORT_STATE_CHANGED");
+                    if(!AgentReportPresentation.matches(authority.reportPresentation(g),priorResult.path("answer_presentation")))
                         throw new EvidenceException("REPORT_STATE_CHANGED");
                     return priorResult;
                 }
@@ -73,12 +80,14 @@ public class AgentPublicationController {
                 String identity=switch(citation.path("source").path("kind").asText()) {
                     case "web" -> locator.path("uri").asText();
                     case "knowledge" -> "kb:ragflow:"+locator.path("dataset_id").asText()+":"+locator.path("document_id").asText()+":"+locator.path("chunk_id").asText();
+                    case "controlled_test" -> (locator.path("artifact_id").asText().startsWith("verify-")?"verification:":"test:")+locator.path("artifact_id").asText();
                     default -> throw EvidenceException.denied();
                 };
                 if (identity.isBlank()) throw new EvidenceException("PUBLICATION_INVALID");
                 if (!citations.contains(identity)) citations.add(identity);
                 var detail=details.computeIfAbsent(identity,key->object("sourceId",key,
-                    "kind",citation.path("source").path("kind").asText().equals("web")?"WEB_ORIGINAL":"KNOWLEDGE_CHUNK",
+                    "kind",switch(citation.path("source").path("kind").asText()) {
+                        case "web" -> "WEB_ORIGINAL"; case "controlled_test" -> "CONTROLLED_TEST";default -> "KNOWLEDGE_CHUNK";},
                     "title",citation.path("source").path("title").asText(),"url",locator.path("uri").asText(),"excerpt",""));
                 JsonNode occurrences=citation.path("occurrences");
                 var originals=occurrences.isArray()?occurrences:JSON.valueToTree(java.util.List.of(citation));
@@ -90,9 +99,17 @@ public class AgentPublicationController {
             if (citations.size()>32 || (terminalStatus.equals("SUCCEEDED") && citations.isEmpty()))
                 throw new EvidenceException("PUBLICATION_INVALID");
             var result=((com.fasterxml.jackson.databind.node.ObjectNode)checked).deepCopy();
+            if(projects!=null && terminalStatus.equals("SUCCEEDED"))
+                result.set("project_workspace_review",projects.publicationReview(g.principal(),g.runId()));
+            else if(projects!=null && projects.compactReport(g.principal(),g.runId()))
+                result.set("project_workspace_review",projects.observedReview(g.principal(),g.runId()));
             result.set("citation_details",checked.path("citations"));
             result.set("citationDetails",JSON.valueToTree(details.values()));
             result.set("citations",JSON.valueToTree(citations));
+            if(projects!=null && projects.compactReport(g.principal(),g.runId()))
+                AgentReportProjection.apply(result,checked);
+            if(projects!=null && projects.separateReportProof(g.principal(),g.runId()))
+                AgentReportProjection.referenceClaims(result,checked);
             // Projected quotation details also belong to the shared ledger envelope.
             if (canonical(result).getBytes(java.nio.charset.StandardCharsets.UTF_8).length>120000)
                 throw new EvidenceException("REPORT_CAPACITY_EXCEEDED");
@@ -101,6 +118,8 @@ public class AgentPublicationController {
                 if (!canonical(JSON.valueToTree(authority.reportGoals(g))).equals(canonical(checked.path("goals"))))
                     throw new EvidenceException("REPORT_STATE_CHANGED");
                 if (!canonical(authority.reportState(g)).equals(canonical(checked.path("research_state"))))
+                    throw new EvidenceException("REPORT_STATE_CHANGED");
+                if(!AgentReportPresentation.matches(authority.reportPresentation(g),checked.path("answer_presentation")))
                     throw new EvidenceException("REPORT_STATE_CHANGED");
                 db.update("""
                     UPDATE agent_research_publication SET status='COMPLETED',answer_hash=?,citations=CAST(? AS jsonb),result=CAST(? AS jsonb),proof=CAST(? AS jsonb),completed_at=now()

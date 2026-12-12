@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     max_revision_rounds: int = Field(default=1, ge=0, le=1)
     max_model_calls: int = Field(default=24, ge=1, le=24)
     max_tool_calls: int = Field(default=16, ge=1, le=16)
+    project_max_model_calls: int = Field(default=64, ge=1, le=64)
+    project_max_tool_calls: int = Field(default=48, ge=1, le=48)
     max_tokens: int = Field(default=100_000, ge=1_000, le=100_000)
     max_cost_cny: float = Field(default=1.0, ge=0.01, le=1.0)
     default_timeout_seconds: int = Field(default=120, ge=10, le=120)

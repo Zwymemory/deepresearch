@@ -1,0 +1,32 @@
+{
+  "memory-reliability/9": [
+    {
+      "wire_sha256": "e3a6d8650e88ab536083744be0c636e3fa72c092a51a1bdb94bdeadc8b4b956e",
+      "identity_sha256": "caa04fc200dd0a9c93f44cdf790cbde0e37593c24e7ad5b56d581ac8b9e1e92c",
+      "instruction_sha256": "4be7adba7ea52cd60377639cc573fe95810120b404491de7e75c7136787abd63",
+      "timeout_override": null,
+      "accepted_provider_identity_binding": {
+        "provider_identity_policy": "native-agent-flash-identity/1",
+        "provider_identity_role": "evidence_check",
+        "provider_identity": "{\"decision\":\"accept\",\"endpoint_matches\":true,\"policy_version\":\"deepseek-flash-2026-09-10/1\",\"reason\":\"accepted_canonical\",\"request_model_kind\":\"canonical\",\"request_model_matches\":true,\"requested_model_identifier\":\"deepseek-flash\",\"requested_model_length\":14,\"requested_model_present\":true,\"requested_model_sha256\":\"7d963f65d1ede1bd9416a5f55575efe0d202e0a00519ef04e47dae20c3180445\",\"requested_model_type\":\"string\",\"response_endpoint_matches\":true,\"response_model_identifier\":\"deepseek-flash\",\"response_model_length\":14,\"response_model_present\":true,\"response_model_sha256\":\"7d963f65d1ede1bd9416a5f55575efe0d202e0a00519ef04e47dae20c3180445\",\"response_model_type\":\"string\"}",
+        "provider_identity_sha256": "43da2c52b1bb26ba108820f846819250df75ae5b6a52e0fed96ffcf179487575",
+        "provider_request_sha256": "caa04fc200dd0a9c93f44cdf790cbde0e37593c24e7ad5b56d581ac8b9e1e92c",
+        "provider_wire_sha256": "e3a6d8650e88ab536083744be0c636e3fa72c092a51a1bdb94bdeadc8b4b956e"
+      }
+    },
+    {
+      "wire_sha256": "a4289f6e9772b5a993c85aac1ca74b85528767e1cb040f12cf3dcdbf5ebfc439",
+      "identity_sha256": "1cd816cb12a9cb10f4fdac530de5e7c68f4c49d2939b6af2724f40ca9f8959bc",
+      "instruction_sha256": "c60ee317b685c16994489ab66a65fa3694608679de7f2d606dc4027da11cbf92",
+      "timeout_override": null,
+      "accepted_provider_identity_binding": {
+        "provider_identity_policy": "native-agent-flash-identity/1",
+        "provider_identity_role": "evidence_check",
+        "provider_identity": "{\"decision\":\"accept\",\"endpoint_matches\":true,\"policy_version\":\"deepseek-flash-2026-09-10/1\",\"reason\":\"accepted_canonical\",\"request_model_kind\":\"canonical\",\"request_model_matches\":true,\"requested_model_identifier\":\"deepseek-flash\",\"requested_model_length\":14,\"requested_model_present\":true,\"requested_model_sha256\":\"7d963f65d1ede1bd9416a5f55575efe0d202e0a00519ef04e47dae20c3180445\",\"requested_model_type\":\"string\",\"response_endpoint_matches\":true,\"response_model_identifier\":\"deepseek-flash\",\"response_model_length\":14,\"response_model_present\":true,\"response_model_sha256\":\"7d963f65d1ede1bd9416a5f55575efe0d202e0a00519ef04e47dae20c3180445\",\"response_model_type\":\"string\"}",
+        "provider_identity_sha256": "43da2c52b1bb26ba108820f846819250df75ae5b6a52e0fed96ffcf179487575",
+        "provider_request_sha256": "1cd816cb12a9cb10f4fdac530de5e7c68f4c49d2939b6af2724f40ca9f8959bc",
+        "provider_wire_sha256": "a4289f6e9772b5a993c85aac1ca74b85528767e1cb040f12cf3dcdbf5ebfc439"
+      }
+    }
+  ]
+}

@@ -10,7 +10,9 @@ public class LearningNotesController {
     private final WorkflowAccessService access;
     public LearningNotesController(LearningNotesService notes,WorkflowAccessService access){this.notes=notes;this.access=access;}
     @GetMapping("/api/research/projects/{project}/learning-notes")
-    public JsonNode list(@PathVariable String project){return notes.list(project);}
+    public JsonNode list(@PathVariable String project,@RequestParam(defaultValue="") String query,
+                         @RequestParam(required=false) String topicId,@RequestParam(defaultValue="100") int limit,
+                         @RequestParam(defaultValue="0") int offset){return notes.list(project,query,topicId,limit,offset);}
     @GetMapping("/api/research/projects/{project}/learning-notes/sources/{run}")
     public JsonNode source(@PathVariable String project,@PathVariable String run){return notes.source(project,run);}
     public record Correction(String note) {}

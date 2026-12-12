@@ -74,16 +74,22 @@ public class WorkflowRepository {
     public Optional<com.fasterxml.jackson.databind.JsonNode> sealedAgentReport(String runId,String answer,List<String> citations,String terminalStatus) {
         try {
             // finalizeRun holds this row lock until the terminal update. Every proof write fences on it.
-            if (jdbcTemplate.queryForList("SELECT run_id FROM agent_workflow_run WHERE run_id=? FOR UPDATE",runId).isEmpty())
+            var locked=jdbcTemplate.queryForList("SELECT run_id,status FROM agent_workflow_run WHERE run_id=? FOR UPDATE",runId);
+            if (locked.isEmpty())
                 return Optional.empty();
             var sealed=jdbcTemplate.query("""
-                SELECT result::text FROM agent_research_publication
+                SELECT result::text,proof::text FROM agent_research_publication
                     WHERE run_id=? AND status='COMPLETED' AND answer_hash=?
                     AND result->>'answer'=? AND citations=CAST(? AS jsonb)
                     AND (?::text IS NULL OR result->>'terminal_status'=?)
                     ORDER BY completed_at DESC LIMIT 1
                 """,(rs,n)-> {
-                    try { return objectMapper.readTree(rs.getString(1)); }
+                    try {
+                        var result=objectMapper.readTree(rs.getString(1));
+                        return result.has("claims_projection")
+                                ?AgentReportProjection.restoreClaims(result,objectMapper.readTree(rs.getString(2)))
+                                :result;
+                    }
                     catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
                         throw new IllegalArgumentException("publication proof invalid",invalid);
                     }
@@ -97,6 +103,13 @@ public class WorkflowRepository {
             if (!com.deepresearch.evidence.EvidenceJson.canonical(new AgentResearchStateService(jdbcTemplate).proofForRun(runId))
                     .equals(com.deepresearch.evidence.EvidenceJson.canonical(sealed.get().path("research_state"))))
                 return Optional.empty();
+            // Revocation fences new publication/finalization; a completed immutable
+            // answer must still support an identical finalize replay after a user edit.
+            boolean completed=Set.of("SUCCEEDED","INSUFFICIENT_EVIDENCE").contains(locked.get(0).get("status"));
+            try {
+                if(!completed&&!AgentReportPresentation.matches(new AgentReportPresentation(jdbcTemplate).current(runId,true),sealed.get().path("answer_presentation")))
+                    return Optional.empty();
+            } catch(com.deepresearch.evidence.EvidenceException unavailable) { return Optional.empty(); }
             return sealed;
         } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
             throw new IllegalArgumentException("publication citations invalid",invalid);
@@ -514,6 +527,22 @@ public class WorkflowRepository {
                     json(rs.getString("safe_payload")),
                     rs.getObject("created_at", OffsetDateTime.class));
         }, runId, afterEventId, limit);
+    }
+
+    public List<Event> latestEvents(String runId, int limit) {
+        if(limit<1 || limit>200) throw new IllegalArgumentException("Invalid event window");
+        return jdbcTemplate.query("""
+                SELECT * FROM (
+                    SELECT event_id, run_id, type, role, task_id, safe_payload, created_at
+                    FROM agent_workflow_event WHERE run_id = ?
+                    ORDER BY event_id DESC LIMIT ?
+                ) recent ORDER BY event_id ASC
+                """, (rs,rowNum)-> {
+            long eventId=rs.getLong("event_id");
+            return new Event(eventId,rs.getString("run_id")+":"+eventId,
+                    rs.getString("type"),rs.getString("role"),rs.getString("task_id"),
+                    json(rs.getString("safe_payload")),rs.getObject("created_at",OffsetDateTime.class));
+        },runId,limit);
     }
 
     public List<ToolReceiptRow> completedToolReceipts(String runId) {

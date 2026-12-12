@@ -190,6 +190,13 @@ async def test_coverage_forgery_and_scope_mutation_are_rejected(bad):
         "CRITERION_CLAIM_REUSED",
     }
     assert len(context.backend.requests) == before
+    if result["observations"][-1]["errorCode"] == "CRITERION_SCOPE_CHANGED":
+        correction = result["observations"][-1]["correction"]
+        assert "WHOLE original group" in correction
+        assert "claims=[]" in correction and "criterion_bindings=[]" in correction
+        assert context.state["tasks"][0]["criteria"][0]["expected_claim"]["text"] == (
+            "First pinned scope"
+        )
 
 
 async def test_refuted_verification_can_resolve_a_criterion_without_forcing_support():

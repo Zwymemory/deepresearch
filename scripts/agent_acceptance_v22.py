@@ -17,6 +17,19 @@ CAPTURE_VERSION = "agent-native-capture/2"
 SCHEMA_POLICY = "committed-v1-v22/1"
 ISOLATION_ID = "agent-live-20260930"
 MIGRATIONS = "src/main/resources/db/migration/"
+# The V22 audit is reusable only with these exact, contiguous Flyway histories.
+# Do not infer admission from the current highest migration in a checkout.
+REVIEWED_SCHEMA_VERSIONS = {22, 26, 27, 34}
+MEMORY_MIGRATIONS = (
+    "V27__personal_project_memory.sql",
+    "V28__light_conversation.sql",
+    "V29__conversation_history_summary.sql",
+    "V30__conversation_topic_facts.sql",
+    "V31__conversation_fact_proposals.sql",
+    "V32__personal_memory_organization.sql",
+    "V33__conversation_fact_policy.sql",
+    "V34__long_term_memory_index.sql",
+)
 CAPTURE_LIMITS = {
     "run": 1,
     "operations": 128,
@@ -96,6 +109,18 @@ def flyway_checksum(data):
     for line in re.split(r"\r\n|\r|\n", data.decode("utf-8-sig")):
         crc = zlib.crc32(line.encode("utf-8"), crc)
     return crc if crc < 2**31 else crc - 2**32
+
+
+def validate_schema_history(rows):
+    if len(rows) not in REVIEWED_SCHEMA_VERSIONS or any(
+        row["version"] != str(version) for version, row in enumerate(rows, start=1)
+    ):
+        raise ValueError("SCHEMA_ONLY_REVIEWED_V1_V22_V26_V27_OR_V34_SUPPORTED")
+    if rows[21]["script"] != "V22__agent_original_requirements.sql":
+        raise ValueError("SCHEMA_V22_REQUIREMENTS_MISSING")
+    for version, row in enumerate(rows[26:], start=27):
+        if row["script"] != MEMORY_MIGRATIONS[version - 27]:
+            raise ValueError(f"SCHEMA_V{version}_MEMORY_MIGRATION_MISSING")
 
 
 def candidate_schema_policy(built):
@@ -186,13 +211,7 @@ def candidate_schema_policy(built):
                 }
             )
     rows.sort(key=lambda row: int(row["version"]))
-    if [row["version"] for row in rows] not in (
-        [str(v) for v in range(1, 23)],
-        [str(v) for v in range(1, 27)],
-    ):
-        raise ValueError("SCHEMA_ONLY_REVIEWED_V1_V22_OR_V26_SUPPORTED")
-    if rows[21]["script"] != "V22__agent_original_requirements.sql":
-        raise ValueError("SCHEMA_V22_REQUIREMENTS_MISSING")
+    validate_schema_history(rows)
     return {
         "policy": SCHEMA_POLICY,
         "candidate_sha": sha,
@@ -204,10 +223,9 @@ def candidate_schema_policy(built):
 
 
 def verify_database_schema(conn, policy):
-    if policy.get("policy") != SCHEMA_POLICY or [
-        r["version"] for r in policy["migrations"]
-    ] not in ([str(v) for v in range(1, 23)], [str(v) for v in range(1, 27)]):
+    if policy.get("policy") != SCHEMA_POLICY:
         raise ValueError("SCHEMA_POLICY_INVALID")
+    validate_schema_history(policy["migrations"])
     rows = conn.execute(
         "SELECT version,type,script,checksum,success FROM public.flyway_schema_history WHERE type<>'SCHEMA' ORDER BY installed_rank"
     ).fetchall()

@@ -43,7 +43,8 @@ public class BudgetResearchDraftService {
             // Never trust sidecar operation.safe_result as an original source or checked claim.
             for (var row : db.queryForList("""
                 SELECT e.payload::text AS payload,e.payload_sha256,r.record_json::text AS record_json,
-                    r.metadata::text AS metadata,a.project_id
+                    r.metadata::text AS metadata,a.project_id,
+                    w.context_snapshot->'code_workspace_binding'->>'workspace_id' AS workspace_id
                 FROM agent_evidence_record e JOIN agent_research_run a ON a.run_id=e.run_id
                 JOIN agent_workflow_run w ON w.run_id=a.run_id
                 JOIN agent_evidence_read_receipt r ON r.receipt_id=e.read_receipt_id
@@ -70,11 +71,15 @@ public class BudgetResearchDraftService {
                             || !EvidenceJson.sha(EvidenceJson.canonical(source)).equals(metadata.path("source_metadata_sha256").asText())
                             || !Objects.equals(row.get("payload_sha256"),metadata.path("evidence_sha256").asText())) continue;
                     String kind=source.path("kind").asText();
-                    if (!Set.of("web","knowledge").contains(kind)) continue;
                     String id=source.path("source_id").asText();
-                    var item=source(id, "web".equals(kind)?"WEB_ORIGINAL":"KNOWLEDGE_CHUNK",
-                            source.path("title").asText(),source.path("locator").path("uri").asText(),
-                            snapshot.path("text").asText(),source.path("observed_at").asText(),snapshot.path("truncated").asBoolean());
+                    ObjectNode item;
+                    if ("controlled_test".equals(kind)) {
+                        item=projectSource(record,metadata,(String)row.get("workspace_id"));
+                    } else if (Set.of("web","knowledge").contains(kind)) {
+                        item=source(id, "web".equals(kind)?"WEB_ORIGINAL":"KNOWLEDGE_CHUNK",
+                                source.path("title").asText(),source.path("locator").path("uri").asText(),
+                                snapshot.path("text").asText(),source.path("observed_at").asText(),snapshot.path("truncated").asBoolean());
+                    } else continue;
                     if (item != null) sources.putIfAbsent(id,item);
                 } catch (Exception invalidRecord) { /* Invalid records never become apparent recovered evidence. */ }
             }
@@ -157,6 +162,75 @@ public class BudgetResearchDraftService {
         if(observed==null || observed.isBlank()) item.putNull("observedAt"); else item.put("observedAt",safe(observed,64));
         item.put("verificationStatus","NOT_CLAIM_CHECKED"); return item;
     }
+    /** Render only an already-authorized original Evidence, never a navigation/operation result. */
+    ObjectNode projectSource(JsonNode record,JsonNode metadata,String workspace) throws Exception {
+        var source=record.path("source"); var snapshot=record.path("snapshot");
+        if (!"controlled_test".equals(source.path("kind").asText())
+                || record.path("evidence_id").asText().isBlank() || record.path("receipt_id").asText().isBlank()
+                || !metadata.path("verified_observation").isBoolean() || !metadata.path("verified_observation").asBoolean()
+                || !"test_observation".equals(snapshot.path("kind").asText())
+                || !"test_result".equals(source.path("locator").path("kind").asText())
+                || workspace==null || workspace.isBlank()) return null;
+        var receipt=json.readTree(snapshot.path("text").asText());
+        String artifact=receipt.path("artifact_id").asText();
+        if (!"verification-receipt/1".equals(receipt.path("schema_version").asText())
+                || !"project-workspace/1".equals(receipt.path("profile").asText())
+                || !workspace.equals(receipt.path("workspace").asText())
+                || !artifact.matches("verify-[0-9a-f-]{36}")
+                || !artifact.equals(source.path("locator").path("artifact_id").asText())
+                || !receipt.path("workspace_revision").asText().matches("[0-9a-f]{64}")) return null;
+        String operation=receipt.path("operation").asText(), title, text, kind;
+        if ("read".equals(operation)) {
+            if (!"OBSERVED".equals(receipt.path("state").asText())
+                    || !receipt.path("test_executed").isBoolean() || receipt.path("test_executed").asBoolean()
+                    || !receipt.path("content").isTextual() || receipt.path("path").asText().isBlank()
+                    || !receipt.path("start").isIntegralNumber() || receipt.path("start").asInt()<1
+                    || !receipt.path("end").isIntegralNumber() || receipt.path("end").asInt()<receipt.path("start").asInt()
+                    || !receipt.path("total_lines").isIntegralNumber() || receipt.path("total_lines").asInt()<receipt.path("end").asInt()
+                    || !receipt.path("file_sha256").asText().matches("[0-9a-f]{64}")) return null;
+            title="项目原文："+receipt.path("path").asText()+":"+receipt.path("start").asInt()+"–"+receipt.path("end").asInt();
+            text=receipt.path("content").asText(); kind="PROJECT_ORIGINAL";
+        } else if ("poll_test".equals(operation)) {
+            if (!"COMPLETED".equals(receipt.path("state").asText())
+                    || !receipt.path("test_executed").isBoolean() || !receipt.path("test_executed").asBoolean()
+                    || !receipt.path("passed").isBoolean() || !receipt.path("exit_code").isIntegralNumber()
+                    || !receipt.path("tested_revision").asText().matches("[0-9a-f]{64}")) return null;
+            for (String field:List.of("tests","failures","errors","skipped"))
+                if (!receipt.path(field).isIntegralNumber() || receipt.path(field).asInt()<0) return null;
+            title="测试回执："+receipt.path("test_profile").asText("项目测试");
+            text="已保存测试执行回执（未完成论断核验）。\n执行状态：COMPLETED；回执 passed："+receipt.path("passed").asBoolean()
+                    +"；exit_code："+receipt.path("exit_code").asInt()+"。\n记录测试数："+receipt.path("tests").asInt()
+                    +"；failures："+receipt.path("failures").asInt()+"；errors："+receipt.path("errors").asInt()
+                    +"；skipped："+receipt.path("skipped").asInt()+"。\n测试选择："+safe(receipt.path("test_selector").asText(),600);
+            if (receipt.path("failed_tests").isArray()) {
+                int count=0;
+                for (var failed:receipt.path("failed_tests")) if (failed.isTextual() && count++<4)
+                    text+="\n失败测试："+safe(failed.asText(),200);
+            }
+            kind="PROJECT_TEST_RECEIPT";
+        } else return null;
+        var item=source(source.path("source_id").asText(),kind,title,null,text,source.path("observed_at").asText(),snapshot.path("truncated").asBoolean());
+        if (item==null) return null;
+        var reference=item.putObject("originalReference");
+        reference.put("evidenceId",safe(record.path("evidence_id").asText(),2048));
+        reference.put("readReceiptId",safe(record.path("receipt_id").asText(),2048));
+        reference.put("snapshotSha256",snapshot.path("sha256").asText());
+        reference.put("artifactId",artifact); reference.put("workspace",safe(workspace,300));
+        reference.put("workspaceRevision",receipt.path("workspace_revision").asText());
+        reference.put("operation",operation);
+        if ("read".equals(operation)) {
+            reference.put("path",safe(receipt.path("path").asText(),1000));
+            reference.put("startLine",receipt.path("start").asInt()); reference.put("endLine",receipt.path("end").asInt());
+            reference.put("totalLines",receipt.path("total_lines").asInt());
+            reference.put("fileSha256",receipt.path("file_sha256").asText());
+            reference.put("completeFile",receipt.path("complete_file").asBoolean());
+            if (receipt.path("next_start").isIntegralNumber()) reference.put("nextStartLine",receipt.path("next_start").asInt());
+        } else {
+            reference.put("testedRevision",receipt.path("tested_revision").asText());
+            if (receipt.path("log_sha256").asText().matches("[0-9a-f]{64}")) reference.put("logSha256",receipt.path("log_sha256").asText());
+        }
+        return item;
+    }
     static String safe(String text,int cap) {
         if(text==null) return "";
         String value=ToolOutputSanitizer.redactSecrets(text).replaceAll("[\\p{Cntrl}&&[^\\n\\t]]","").trim();
@@ -197,10 +271,23 @@ public class BudgetResearchDraftService {
                     .append("类型：").append(switch(s.path("kind").asText()) {
                         case "WEB_SEARCH_SNAPSHOT" -> "仅搜索摘要";
                         case "KNOWLEDGE_CHUNK" -> "知识库片段";
+                        case "PROJECT_ORIGINAL" -> "项目原文，未完成核验";
+                        case "PROJECT_TEST_RECEIPT" -> "测试回执，未完成核验";
                         default -> "已读取原文";
                     })
                     .append("；尚未核查。\n\n");
             if(s.hasNonNull("url")) md.append("来源地址：").append(quote(s.path("url").asText())).append("\n\n");
+            if(s.has("originalReference")) {
+                var ref=s.path("originalReference");
+                md.append("原始 Evidence：").append(quote(ref.path("evidenceId").asText())).append("\n\n")
+                        .append("来源 ID：").append(quote(s.path("sourceId").asText())).append("\n\n")
+                        .append("原始快照 SHA-256：").append(quote(ref.path("snapshotSha256").asText())).append("\n\n");
+                if(ref.has("path")) md.append("文件及行范围：").append(quote(ref.path("path").asText()+":"+ref.path("startLine").asInt()+"–"+ref.path("endLine").asInt()))
+                        .append("\n\n文件 SHA-256：").append(quote(ref.path("fileSha256").asText())).append("\n\n");
+                md.append("回执工作区版本：").append(quote(ref.path("workspaceRevision").asText())).append("\n\n");
+                if(ref.has("testedRevision")) md.append("测试绑定版本：").append(quote(ref.path("testedRevision").asText()))
+                        .append("\n\n测试回执仅适用于绑定版本，不证明当前代码或研究结论通过核验。\n\n");
+            }
             md.append(quote(s.path("excerpt").asText())).append("\n\n");
             if(s.path("excerptTruncated").asBoolean()) md.append("摘录已截短，请核对完整来源。\n\n");
         }

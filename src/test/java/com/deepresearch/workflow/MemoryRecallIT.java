@@ -113,10 +113,22 @@ class MemoryRecallIT extends MemoryContinuationIT {
         String owner="m4-sources-"+UUID.randomUUID();
         criterionHttpScenario("complete",owner,null,null);saves.reconcile();
         criterionHttpScenario("complete",owner,null,null);saves.reconcile();
+        var studies=db.queryForList("SELECT run_id FROM agent_workflow_run WHERE user_id=? ORDER BY created_at,run_id",String.class,"tenant-http:"+owner);
+        assertThat(studies).hasSize(2);
+        var principal=new AuthPrincipal("tenant-http",owner,List.of("USER"));
+        for(String study:studies) {
+            var outcome=request("GET","/api/research/agents/"+study+"/progress-save",user(owner),null);
+            assertThat(outcome.status()).isEqualTo(200);
+            assertThat(outcome.body().path("status").asText()).withFailMessage(canonical(outcome.body())).isEqualTo("SAVED");
+            assertThat(outcome.body().path("save_origin").asText()).isEqualTo("automatic");
+            var snapshots=memory.saved(memory.projectForRun(study,principal),principal,study);
+            assertThat(snapshots).hasSize(1);
+            assertThat(snapshots.get(0).path("source_evidence")).isNotEmpty();
+        }
         String run=fresh(owner,"Verify API document version and per-minute request rate for version 3.0",true,"source-"+UUID.randomUUID());
         var recall=context(run).path("recalled_progress");
-        assertThat(recall.path("records")).hasSize(1);
-        assertThat(recall.path("selection").path("duplicates").asInt()).isEqualTo(1);
+        assertThat(recall.path("records")).withFailMessage(canonical(recall)).hasSize(1);
+        assertThat(recall.path("selection").path("duplicates").asInt()).withFailMessage(canonical(recall)).isEqualTo(1);
         assertThat(recall.path("records").get(0).path("source_refs")).hasSize(1);
         assertThat(recall.path("records").get(0).path("source_refs").get(0).path("independent_evidence").asBoolean()).isFalse();
         Path dir=Path.of(System.getProperty("memory.resultsDir","target/memory-m4")).toAbsolutePath();Files.createDirectories(dir);

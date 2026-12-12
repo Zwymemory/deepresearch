@@ -43,6 +43,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("integration-test")
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext(
+    classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 class DeepResearchApplicationIT {
 
     @Container
@@ -109,7 +111,7 @@ class DeepResearchApplicationIT {
                 LIMIT 1
                 """,
                 String.class);
-        assertThat(latestMigration).isEqualTo("26");
+        assertThat(latestMigration).isEqualTo("31");
 
         Integer coreTableCount = jdbcTemplate.queryForObject("""
                 SELECT count(*)

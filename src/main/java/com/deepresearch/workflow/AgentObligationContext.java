@@ -12,6 +12,23 @@ public final class AgentObligationContext {
     public static final String PLANNER="agent-planning-obligations/3", CLAIMS="agent-obligation-claims/1";
     private final JdbcTemplate db;
     public AgentObligationContext(JdbcTemplate db) { this.db=db; }
+    public boolean expandedEvidenceRequired(String run) {
+        String policy=db.queryForObject("SELECT context_snapshot->'code_workspace_binding'->>'evidence_capacity_policy' FROM agent_workflow_run WHERE run_id=?",String.class,run);
+        return EvidenceCapacity.POLICY.equals(policy);
+    }
+    public boolean wideCheckPayloadRequired(String run) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+                SELECT (context_snapshot->'code_workspace_binding'->>'evidence_capacity_policy')=?
+                   AND (context_snapshot->'code_workspace_binding'->>'check_payload_capacity_policy')=?
+                FROM agent_workflow_run WHERE run_id=?
+                """, Boolean.class, EvidenceCapacity.POLICY, EvidenceCapacity.PAYLOAD_POLICY, run));
+    }
+    public boolean checkPayloadAdmitted(String run, JsonNode request, String encoded) {
+        int bytes=EvidenceCapacity.utf8Bytes(encoded);
+        return bytes<=EvidenceCapacity.PAYLOAD_BYTES || (bytes<=EvidenceCapacity.EXPANDED_PAYLOAD_BYTES
+                && EvidenceCapacity.PROTOCOL.equals(request.path("protocol_version").asText())
+                && wideCheckPayloadRequired(run));
+    }
     public boolean required(String run) {
         var rows=db.queryForList("SELECT o.safe_result::text AS body FROM agent_research_requirements r JOIN agent_research_operation o ON o.run_id=r.run_id AND o.operation_key=r.declaration_key AND o.attempt=r.declaration_attempt WHERE r.run_id=?",run);
         if(rows.size()!=1) return false;
@@ -40,8 +57,42 @@ public final class AgentObligationContext {
     public static JsonNode declarations(String question,JsonNode receipt) {
         try {
             var raw=wire(question,receipt);var drafts=adapt(question,raw);
+            drafts=literalDrafts(question,drafts,raw,receipt.path("request_binding"));
             return drafts.equals(receipt.path("value").path("requirements")) ? drafts : JSON.nullNode();
         } catch(RuntimeException invalid) { return JSON.nullNode(); }
+    }
+    static boolean nativePolicyMatches(JsonNode snapshot,JsonNode binding) {
+        if(!binding.has("requirement_text_policy")) return true;
+        return "question-span-literal/1".equals(binding.path("requirement_text_policy").asText())
+            && Set.of("memory-reliability/9","memory-reliability/10").contains(binding.path("memory_reliability_policy").asText())
+            && "agent-obligation-instruction/4".equals(binding.path("instruction_policy").asText())
+            && binding.path("memory_reliability_policy").asText().equals(snapshot.path("memory_reliability_policy").asText());
+    }
+    static JsonNode literalDrafts(String question,JsonNode drafts,JsonNode wire,JsonNode binding) {
+        if(!binding.has("requirement_text_policy")) return drafts;
+        if(!"question-span-literal/1".equals(binding.path("requirement_text_policy").asText())
+                || !Set.of("memory-reliability/9","memory-reliability/10").contains(binding.path("memory_reliability_policy").asText())
+                || !"agent-obligation-instruction/4".equals(binding.path("instruction_policy").asText())
+                || !drafts.isArray() || drafts.isEmpty() || !wire.path("obligations").isArray()
+                || wire.path("obligations").size()!=drafts.size())
+            throw new EvidenceException("ORIGINAL_CONTEXT_INVALID");
+        Map<String,JsonNode> units=new HashMap<>();AgentQuestionSegments.mapping(question).path("segments").forEach(s->units.put(s.path("segment_id").asText(),s));
+        var result=JSON.createArrayNode();Set<String> seen=new HashSet<>();int[] chars=question.codePoints().toArray();
+        for(int i=0;i<drafts.size();i++) {
+            var refs=references(wire.path("obligations").get(i).path("segment_ids"),units);
+            StringBuilder text=new StringBuilder();
+            for(var u:refs.stream().map(units::get).sorted(Comparator.comparingInt(s->s.path("start").asInt())).toList()) {
+                int lo=u.path("start").asInt(),hi=u.path("end").asInt();text.append(new String(chars,lo,hi-lo));
+            }
+            if(text.codePointCount(0,text.length())>400) return drafts;
+            ObjectNode copy=drafts.get(i).deepCopy();copy.put("text",text.toString());
+            ObjectNode normalized=copy.deepCopy();
+            normalized.set("applicability",AgentCompletionService.normalize(object("text",copy.path("text"),
+                "kind",copy.path("kind"),"applicability",copy.path("applicability"))).path("applicability"));
+            if(!seen.add(canonical(normalized))) return drafts;
+            result.add(copy);
+        }
+        return result;
     }
     static JsonNode adapt(String question,JsonNode wire) {
         var obligations=wire.path("obligations");var constraints=wire.path("constraints");
@@ -93,7 +144,9 @@ public final class AgentObligationContext {
         var rows=db.queryForList("SELECT r.manifest::text AS manifest,w.question,w.context_snapshot::text AS context_snapshot,o.safe_result::text AS receipt,o.status,o.kind,o.purpose FROM agent_research_requirements r JOIN agent_workflow_run w USING(run_id) JOIN agent_research_operation o ON o.run_id=r.run_id AND o.operation_key=r.declaration_key AND o.attempt=r.declaration_attempt WHERE r.run_id=?",run);
         if(rows.size()!=1 || refs==null || refs.isEmpty() || refs.size()>4) throw new EvidenceException("REQUIREMENT_CLAIM_REFERENCE_INVALID");
         var row=rows.get(0);var manifest=parse((String)row.get("manifest"));String question=(String)row.get("question");var receipt=parse((String)row.get("receipt"));var declarations=declarations(question,receipt);
+        var nativeSnapshot=row.get("context_snapshot") instanceof String text ? parse(text) : JSON.nullNode();
         if(!"SETTLED".equals(row.get("status")) || !"MODEL".equals(row.get("kind")) || !"DECISION".equals(row.get("purpose"))
+                || !nativePolicyMatches(nativeSnapshot,receipt.path("request_binding"))
                 || !AgentRequirementCompletionService.validManifest(manifest,run,question,declarations)
                 || !manifest.path("manifest_sha256").asText().equals(manifestRef)) throw new EvidenceException("ORIGINAL_CONTEXT_INVALID");
         var bindings=JSON.createArrayNode();Set<String> rs=new HashSet<>(),cs=new HashSet<>();int index=0;
@@ -124,7 +177,10 @@ public final class AgentObligationContext {
     }
     public boolean attested(String run,String task,JsonNode request,JsonNode result,String requestHash,String responseHash) {
         try {
-            if(!ObligationVerification.current(request) || !sha(canonical(request)).equals(requestHash)) return false;
+            String encodedRequest=canonical(request);
+            if(!ObligationVerification.current(request) || !sha(encodedRequest).equals(requestHash)
+                    || !checkPayloadAdmitted(run,request,encodedRequest)) return false;
+            if(EvidenceCapacity.PROTOCOL.equals(request.path("protocol_version").asText()) && !expandedEvidenceRequired(run)) return false;
             var original=request.path("original_context");List<EvidenceDtos.ClaimReference> refs=new ArrayList<>();
             var bindings=original.path("claim_bindings");
             if(!bindings.isArray() || bindings.size()!=request.path("claims").size()) return false;
@@ -138,8 +194,10 @@ public final class AgentObligationContext {
                 if(!requirement.path("kind").equals(claim.path("kind")) || !requirement.path("applicability").equals(claim.path("applicability"))) return false;
             }
             var verification=result.path("verification");keys(verification,"protocol_version","model_call_id","request_sha256","response_sha256","response");
-            if(!"evidence-check/3".equals(verification.path("protocol_version").asText()) || !requestHash.equals(verification.path("request_sha256").asText())
-                || !responseHash.equals(verification.path("response_sha256").asText()) || !responseHash.equals(sha(canonical(verification.path("response"))))) return false;
+            String encodedResponse=canonical(verification.path("response"));
+            if(!request.path("protocol_version").equals(verification.path("protocol_version")) || !requestHash.equals(verification.path("request_sha256").asText())
+                || !responseHash.equals(verification.path("response_sha256").asText()) || !responseHash.equals(sha(encodedResponse))
+                || !checkPayloadAdmitted(run,request,encodedResponse)) return false;
             var models=db.queryForList("SELECT safe_result::text AS receipt FROM agent_research_operation o WHERE run_id=? AND operation_key=? AND kind='MODEL' AND purpose='CHECK' AND status='SETTLED' AND attempt=(SELECT max(attempt) FROM agent_research_operation WHERE run_id=o.run_id AND operation_key=o.operation_key)",run,verification.path("model_call_id").asText());
             if(models.size()!=1) return false;var receipt=parse((String)models.get(0).get("receipt"));var binding=receipt.path("request_binding");
             if(!request.path("check_id").asText().equals(binding.path("check_id").asText()) || !requestHash.equals(binding.path("request_sha256").asText())

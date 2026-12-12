@@ -19,7 +19,9 @@ import java.util.Map;
 
 /** Every hop uses validated DNS addresses and a transport that pins the connection. */
 public final class SafeWebReader implements SourceReader {
-    public static final int MAX_BYTES = 262144, MAX_CODEPOINTS = 10000, MAX_REDIRECTS = 3;
+    // Modern documentation pages include large framework data/scripts before article extraction.
+    // Bound transport memory separately from the much smaller, paragraph-complete evidence window.
+    public static final int MAX_BYTES = 2 * 1024 * 1024, MAX_CODEPOINTS = 10000, MAX_REDIRECTS = 3;
     public static final Duration DEADLINE = Duration.ofSeconds(12);
     public interface Resolver { List<InetAddress> resolve(String host) throws Exception; }
     public interface Transport { Response fetch(URI uri, List<InetAddress> addresses, Duration remaining, int maxBytes) throws Exception; }
@@ -78,7 +80,8 @@ public final class SafeWebReader implements SourceReader {
                     throw new EvidenceException("SOURCE_ENCODING_UNSUPPORTED");
                 String raw = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                         .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(response.body())).toString();
-                String extracted = type.startsWith("text/html") ? htmlText(raw) : raw;
+                if(candidate.section()!=null && !type.startsWith("text/html"))throw new EvidenceException("SOURCE_SECTION_NOT_FOUND");
+                String extracted = type.startsWith("text/html") ? htmlText(raw,candidate.section()) : raw;
                 extracted = extracted.replace("\r\n", "\n").replace('\r', '\n').trim();
                 if (extracted.isBlank()) throw new EvidenceException("SOURCE_TEXT_MISSING");
                 boolean truncated = extracted.codePointCount(0, extracted.length()) > MAX_CODEPOINTS;
@@ -90,8 +93,10 @@ public final class SafeWebReader implements SourceReader {
                     text = extracted.substring(0, paragraphEnd).trim();
                     if (text.isBlank()) throw new EvidenceException("SOURCE_TEXT_MISSING");
                 }
-                return new Document(text, candidate.title(), EvidenceJson.object("kind", "web_uri", "uri", current.toASCIIString()),
-                        truncated ? "document_chunk" : "full_text", Instant.now(), EvidenceJson.sha(response.body()), truncated, false);
+                boolean window=truncated || candidate.section()!=null;
+                return new Document(text, candidate.title(), EvidenceJson.object("kind", "web_uri", "uri", current.toASCIIString()
+                        +(candidate.section()==null?"":"#"+candidate.section())),
+                        window ? "document_chunk" : "full_text", Instant.now(), EvidenceJson.sha(response.body()), window, false);
             }
             throw new EvidenceException("SOURCE_REDIRECT_DENIED");
         } catch (EvidenceException failure) { throw failure; }
@@ -139,6 +144,9 @@ public final class SafeWebReader implements SourceReader {
     }
 
     static String htmlText(String html) throws Exception {
+        return htmlText(html,null);
+    }
+    static String htmlText(String html,String section) throws Exception {
         var document = Jsoup.parse(html);
         // The previous HTML3 parser consumed site navigation before the article,
         // using most of the bounded evidence window without reaching the answer.
@@ -146,6 +154,15 @@ public final class SafeWebReader implements SourceReader {
         for (String selector : List.of("article.doc", "article", "main, [role=main]")) {
             var matches = document.select(selector);
             if (matches.size() == 1) { root = matches.first(); break; }
+        }
+        if(section!=null) {
+            if(!section.matches("[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}"))throw new EvidenceException("SOURCE_SECTION_INVALID");
+            Element target=root.getElementById(section);
+            if(target==null)throw new EvidenceException("SOURCE_SECTION_NOT_FOUND");
+            // A Sphinx API dt belongs to its complete definition list, including
+            // warnings and version notes. A section heading retains its section.
+            Element container=target.closest("dl, section");
+            root=container==null?target:container;
         }
         // Keep article headers, footnotes, asides and warnings: they may qualify a fact.
         root.select("script, style, template, noscript, nav, [role=navigation]").remove();

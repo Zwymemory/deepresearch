@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -185,3 +187,40 @@ async def test_capacity_gap_prevents_mechanical_closure_even_if_helper_obligatio
     )
     await graph.decide(state)
     assert len(model.requests) == 1  # Mechanical finish was not selected.
+
+
+@pytest.mark.parametrize(
+    "boundary", ["complete", "packet_gap", "not_accepted", "unfinished_task", "legacy"]
+)
+async def test_only_new_policy_complete_native_closure_skips_unused_summary(boundary):
+    context = setup("version-difference", model=DualObligationModel())
+    await context[0].run_claimed(context[1])
+    saved = await context[8].aget_tuple({"configurable": {"thread_id": context[1].run_id}})
+    state = copy.deepcopy(saved.checkpoint["channel_values"])
+    state["context_snapshot"] = {"code_workspace_binding": {
+        "closure_summary_policy": "project-summary-closure/1"},
+        "project_summary_policy": {"enabled": True}}
+    state["project_summary_view"] = {"status": "READY", "summary": {"actually_used": True}}
+    first = next(iter(state["investigations"].values()))
+    if boundary == "packet_gap":
+        first["packet"]["gaps"] = ["unresolved native capacity or evidence gap"]
+    elif boundary == "not_accepted":
+        first["attempt_status"] = "rejected"
+    elif boundary == "unfinished_task":
+        state["tasks"][0]["status"] = "pending"
+    elif boundary == "legacy":
+        state["context_snapshot"]["code_workspace_binding"] = {}
+    summaries = SimpleNamespace(prepare=AsyncMock(return_value={"project_summary_view": {
+        "status": "FAILED", "summary": None}}))
+    graph = AutonomousResearchGraph(model=None,tools=context[5],repository=context[2],
+        ledger=context[3],evidence=context[6],events=RepositoryEventSink(context[2]),
+        budget=context[1].budget,claim_token=context[1].claim_token,project_summaries=summaries)
+    before = copy.deepcopy(state)
+    update = await graph.compress(state)
+    assert state == before  # No evidence, scope, result or saved summary is rewritten.
+    if boundary == "complete":
+        assert update == {} and graph.ready_for_publication(state)
+        summaries.prepare.assert_not_called()
+    else:
+        summaries.prepare.assert_awaited_once()
+        assert update["project_summary_view"]["status"] == "FAILED"

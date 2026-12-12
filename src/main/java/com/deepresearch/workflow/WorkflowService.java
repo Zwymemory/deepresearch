@@ -117,7 +117,7 @@ public class WorkflowService {
         List<String> scopes = normalizeScopes(request.requestedTools());
         if ("agent".equals(selectedEngine)) {
             List<String> expanded = new ArrayList<>(scopes);
-            if (scopes.contains("kb_search") || scopes.contains("web_search")) {
+            if (scopes.contains("kb_search") || scopes.contains("web_search") || scopes.contains("run_verification")) {
                 expanded.add("read_source");
                 expanded.add("check_claims");
             }
@@ -308,6 +308,9 @@ public class WorkflowService {
             for (String field:List.of("report_status","claims","unfinished_goals","semantic_truth_guaranteed","citationDetails")) {
                 finalResponse.put(field,report.get(field));
             }
+            if(report.has("answer_presentation"))finalResponse.put("answer_presentation",report.get("answer_presentation"));
+            if(report.has("project_workspace_review"))
+                finalResponse.put("project_workspace_review",report.get("project_workspace_review"));
             if (!citations.isEmpty()) finalResponse.put("citationContract",CITATION_CONTRACT);
         }
         String finalResponseJson = writeJson(finalResponse);
@@ -428,7 +431,7 @@ public class WorkflowService {
                     objectMapper.valueToTree(CitationDetail.project(citations, List.of())));
         }
         return new View(row.runId(), row.sessionId(), row.status(), row.stage(), progress(row.stage()),
-                row.requestedScopes(), repository.eventsAfter(row.runId(), 0, 50),
+                row.requestedScopes(), repository.latestEvents(row.runId(), 50),
                 json(row.usageJson()), finalResponse, row.errorCode(), row.errorMessage(),
                 row.createdAt(), row.updatedAt(), repository.difyStopState(row.runId()).orElse(null));
     }
@@ -448,13 +451,13 @@ public class WorkflowService {
 
     private List<String> normalizeScopes(List<String> requested) {
         List<String> values = requested == null || requested.isEmpty()
-                ? List.copyOf(WorkflowAccessService.WORKFLOW_TOOLS) : requested;
+                ? List.of("kb_search", "web_search", "calculator") : requested;
         List<String> normalized = new ArrayList<>();
         for (String raw : values) {
             String scope = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
             if (!WorkflowAccessService.WORKFLOW_TOOLS.contains(scope)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "durable workflow 只允许 kb_search、web_search、calculator");
+                        "durable workflow 只允许 kb_search、web_search、calculator、run_verification");
             }
             if (!normalized.contains(scope)) {
                 normalized.add(scope);

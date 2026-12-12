@@ -23,6 +23,7 @@ public final class ManagedSourceReader implements SourceReader {
         }
         if (!"knowledge".equals(candidate.kind()) || !ragflow.datasets().contains(candidate.datasetId())
                 || !registry.active(candidate.datasetId(), candidate.documentId())) throw EvidenceException.denied();
+        long started = System.nanoTime();
         var chunk = ragflow.chunk(candidate.datasetId(), candidate.documentId(), candidate.chunkId());
         if (!candidate.chunkId().equals(chunk.path("id").asText()) || !candidate.documentId().equals(chunk.path("doc_id").asText())
                 || chunk.hasNonNull("kb_id") && !candidate.datasetId().equals(chunk.path("kb_id").asText())
@@ -37,6 +38,12 @@ public final class ManagedSourceReader implements SourceReader {
             throw new EvidenceException("SOURCE_KB_ORIGINAL_AMBIGUOUS");
         var original = content != null && !content.isNull() ? content : weighted;
         String text = EvidenceJson.text(original != null && original.isTextual() ? original.textValue() : null, 10000);
+        if (authority.knowledgeContextRequired(grant)) {
+            var pages = ragflow.documentChunkPages(candidate.datasetId(), candidate.documentId(), started);
+            var window = KnowledgeDocumentWindow.select(candidate, chunk, text, pages);
+            if (!registry.active(candidate.datasetId(), candidate.documentId())) throw EvidenceException.denied();
+            return window;
+        }
         if (!registry.active(candidate.datasetId(), candidate.documentId())) throw EvidenceException.denied();
         return new Document(text, candidate.title(), EvidenceJson.object("kind", "knowledge_chunk", "dataset_id", candidate.datasetId(),
                 "document_id", candidate.documentId(), "chunk_id", candidate.chunkId()), "document_chunk", Instant.now(), EvidenceJson.sha(text), false, false);

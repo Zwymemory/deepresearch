@@ -1,0 +1,53 @@
+{
+  "schema_version": "pre-policy10-static-request-witness/1",
+  "frozen_before_policy9_copy": true,
+  "scope": "Synthetic test_agent_draft fixture only; no evaluated run, original payload or checkpoint.",
+  "baseline_source_sha256": "606effffd8df58232d75f6888278cc56efc8b486f1f22b3b531520516c444b3b",
+  "requests": [
+    {
+      "policy": "memory-reliability/6",
+      "operation_key": "model:agent:curate-022d1d02587e42fdb176e6f966ceafd7",
+      "instruction_sha256": "3b84acfa98c82013e10cadbccc21cb1e175bddf77e4705707efc399b3fec14ed",
+      "request_sha256": "3b7cf237056a01ccdb47fb6748c515b67ef16d09e1b49c36254eed99280741c4",
+      "wire_sha256": "5d0abfd1e73e379af48001492d37cd4b2e8bd94942804872a4c138101504149e",
+      "identity_sha256": "16420b1aed6e5d874790c22e129ba13451658588571674ea2a1a43f62ac2c107"
+    },
+    {
+      "policy": "memory-reliability/7",
+      "operation_key": "model:agent:curate-022d1d02587e42fdb176e6f966ceafd7",
+      "instruction_sha256": "4506f86c6a359f8d96c129b31d35afec194b8e883485e13ab300f301faf799c6",
+      "request_sha256": "5dfbcc3917836921d4e877c0f4ddeedb17b1c11f0961b447958f376d7fac69dd",
+      "wire_sha256": "8cd7f768e8e76993bdf572af0494b8eaf6b9768ec01e8e31615dcb51a5e04507",
+      "identity_sha256": "5a29b0b16133a1d399d736a50ab44e1dcda880b1404efff6e9daeb04e10f69b6"
+    },
+    {
+      "policy": "memory-reliability/8",
+      "operation_key": "model:agent:curate-022d1d02587e42fdb176e6f966ceafd7",
+      "instruction_sha256": "e9f99f35907e7f0332fe782dd4a63da09597228cf394d4a32c901416339c3105",
+      "request_sha256": "288d5c48fb52b982d2d661302d3fda45b4b77cce21011dfe3ced0ebd2a6bb6c0",
+      "wire_sha256": "6923a2705b05a6dd0fbb88278daa3d556fff1f02cedcbcd4748d41fc8adc0971",
+      "identity_sha256": "ffb9e816866dd597ccffcb2ce5f2c52dcf08558e982db5e790dde5100be5dedf"
+    },
+    {
+      "policy": "memory-reliability/9",
+      "scenario": "compact",
+      "operation_key": "model:agent:curate-022d1d02587e42fdb176e6f966ceafd7",
+      "instruction_sha256": "f8a1a85572d892c0e1a3ea4856abdfba650513ff33cf9f350b9c9dacf0639062",
+      "request_sha256": "8383b2e3563911a4925da3a93a18c6ef36a192b23d5f53ac0c02f7e9f03f9bb8",
+      "wire_sha256": "bacac980871ce917819c91e343410fd1edb72b8b12b8b0549d67ffaa9e923ed6",
+      "identity_sha256": "7e1cd85da00b404bd3e2b5ef8cfa383f48d49558ab3729743e3f74e57e724012"
+    },
+    {
+      "policy": "memory-reliability/9",
+      "scenario": "extended",
+      "operation_key": "model:agent:curate-022d1d02587e42fdb176e6f966ceafd7",
+      "instruction_sha256": "f8a1a85572d892c0e1a3ea4856abdfba650513ff33cf9f350b9c9dacf0639062",
+      "request_sha256": "bfc77357fd463be2e27b271f7eabd52bfdd246718c4dbc016cc41a81d0a4a46b",
+      "wire_sha256": "321bde2767fdda596096f8590d49532c0f34d357eac48067910ebb9d5863a288",
+      "identity_sha256": "cde5901490eb2eccd96f0563f88885cf695c7e9451228d8de5f070b21acbd112"
+    }
+  ],
+  "scope_limit": "Synthetic unit fixture frozen before policy10 edits. Not live run/checkpoint data. Includes policy9 compact and extended bytes.",
+  "frozen_before_policy10_edits": true,
+  "policy9_baseline_source_sha256": "2fa134e15bf62e24e75b443f028ee8c31dacdd904082d068193576ab52408275"
+}

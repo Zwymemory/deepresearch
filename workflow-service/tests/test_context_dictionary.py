@@ -256,3 +256,56 @@ async def test_actual_runtime_wire_matches_measurement_and_exposes_batch_limit()
     actual.pop("project_summary")
     assert unpack(actual) == baseline(s, raw, policy_for(s))
     assert "at most 2 claims in ONE action" in body["messages"][0]["content"]
+
+
+def test_compact_encoding_inlines_single_edges_of_shared_parent_without_losing_literals():
+    nested = {'metadata': {'subject': 'Original condition ' * 25}, 'codes': list(range(30))}
+    value = {'packets': [{'child': nested, 'context': 'Original long scope ' * 20}] * 8,
+             'literal': {'shared_ref': 'v0'},
+             'nested_literal': {'shared_literal': {'shared_ref': 'v1'}}}
+    before = copy.deepcopy(value)
+    normal, compact = pack(value), pack(value, compact=True)
+    assert unpack(compact) == unpack(normal) == before == value
+    assert byte_size(compact) < byte_size(normal)
+
+
+async def test_project_working_memory_compaction_keeps_goals_checks_and_gaps_exact():
+    s = state()
+    s['context_snapshot']['code_workspace_binding'] = {
+        'workspace_id': 'owned', 'memory_projection': 'project-working-memory/1'}
+    s['context_snapshot']['project_summary_policy']['projection_encoding'] = ENCODING
+    s['observations'] = [{'action': 'check_claims', 'errorCode': 'EXACT_PENDING_GAP',
+                           'verification': {'response': {'claims': ['actual pending check']}}}] * 6
+    before = copy.deepcopy(s)
+    payload = decision_context(s, AgentRunBudget(runtime='agent'))
+    raw = baseline(s, payload, policy_for(s))
+    from deepresearch_workflow.project_summary import material, shared_payload, shared_summary
+    summary = shared_summary(s, raw, material(s, raw, policy_for(s)), policy_for(s))
+    encoded = shared_payload(raw, summary)
+    encoded.pop('project_summary')
+    assert unpack(encoded) == raw
+    assert raw['observation_history'][0]['errorCode'] == 'EXACT_PENDING_GAP'
+    assert raw['tasks'] == payload['tasks']
+    assert s == before
+    s['context_snapshot']['code_workspace_binding'].pop('memory_projection')
+    assert 'observation_history' not in decision_context(s, AgentRunBudget(runtime='agent'))
+
+
+def test_engineering_context_budget_needs_frozen_working_memory_and_operation_contract():
+    s = state()
+    s['context_snapshot']['project_summary_policy']['budget_bytes'] = 81920
+    for binding in [None, {}, {'memory_projection': 'project-working-memory/1'},
+                    {'operation_contract': 'project-operation/1'}]:
+        if binding is None:
+            s['context_snapshot'].pop('code_workspace_binding', None)
+        else:
+            s['context_snapshot']['code_workspace_binding'] = binding
+        with pytest.raises(WorkflowExecutionError, match='Invalid summary policy'):
+            policy_for(s)
+    s['context_snapshot']['code_workspace_binding'] = {
+        'workspace_id': 'owned', 'operation_contract': 'project-operation/1',
+        'memory_projection': 'project-working-memory/1'}
+    assert policy_for(s)['budget_bytes'] == 81920
+    s['context_snapshot']['project_summary_policy']['budget_bytes'] = 81921
+    with pytest.raises(WorkflowExecutionError, match='Invalid summary policy'):
+        policy_for(s)

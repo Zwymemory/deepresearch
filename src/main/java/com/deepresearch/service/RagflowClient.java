@@ -111,6 +111,42 @@ public class RagflowClient {
         return request("GET", "/api/v1/datasets/" + datasetId + "/documents/" + documentId + "/chunks/" + chunkId, null);
     }
 
+    /**
+     * Original, unhighlighted chunks in RAGFlow's document order. The four-page
+     * transport bound is independent of the 10k-codepoint evidence window.
+     * One shared configured read deadline includes the preceding target read.
+     */
+    public List<JsonNode> documentChunkPages(String datasetId, String documentId, long startedAtNanos) {
+        requireAllowed(datasetId);
+        if (documentId == null || !documentId.matches("[A-Za-z0-9_-]{1,128}"))
+            throw new IllegalArgumentException("Invalid RAGFlow document identifier");
+        List<JsonNode> pages = new ArrayList<>();
+        long deadline = startedAtNanos + timeout.toNanos();
+        int total = -1;
+        for (int page = 1; page <= 4; page++) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) throw new IllegalStateException("RAGFlow context read deadline exceeded");
+            String path = "/api/v1/datasets/" + datasetId + "/documents/" + documentId
+                    + "/chunks?page=" + page + "&page_size=64&available=true";
+            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                    .timeout(Duration.ofNanos(remaining)).header("Authorization", "Bearer " + apiKey)
+                    .header("Accept", "application/json").GET().build();
+            JsonNode result = send(request);
+            JsonNode chunks = result.path("chunks");
+            if (!chunks.isArray() || chunks.isEmpty() || chunks.size() > 64
+                    || !result.path("total").canConvertToInt() || !result.path("total").isIntegralNumber()
+                    || result.path("total").asInt() <= 0)
+                throw new IllegalStateException("RAGFlow context page invalid");
+            if (total >= 0 && total != result.path("total").asInt())
+                throw new IllegalStateException("RAGFlow context changed during read");
+            total = result.path("total").asInt();
+            pages.add(result.deepCopy());
+            if (page * 64 >= total) break;
+            if (chunks.size() != 64) throw new IllegalStateException("RAGFlow context page incomplete");
+        }
+        return List.copyOf(pages);
+    }
+
     public String upload(String datasetId, String filename, byte[] content) {
         requireAllowed(datasetId);
         String boundary = "ragflow-" + UUID.randomUUID();
@@ -192,7 +228,7 @@ public class RagflowClient {
 
     private JsonNode send(HttpRequest request) {
         try {
-            long deadline = System.nanoTime() + timeout.toNanos();
+            long deadline = System.nanoTime() + request.timeout().orElse(timeout).toNanos();
             HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
             byte[] bytes;
             ScheduledFuture<?> watchdog = BODY_DEADLINES.schedule(() -> {

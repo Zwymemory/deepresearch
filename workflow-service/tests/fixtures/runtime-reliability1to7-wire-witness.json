@@ -1,0 +1,95 @@
+{
+  "capture": "Pre-upgrade product runtime; synthetic offline initial/continuation, memory1-7. Not a model invocation.",
+  "baseline_source_sha256": {
+    "agent_runtime.py": "aee05e86038f6baa84dccd9480493809e57bb0d7ad283d0e1ed21dbe14612817",
+    "agent_context.py": "72aee51472f2ddd946ea98c32fb53890fba3599806de2cc2222806f8075ae02a",
+    "agent_model.py": "93a7327ca6e3e48653175704e462cc738bfbd5c12b086acb9051b92739563127",
+    "project_summary.py": "54a47a28c434f50daeed491cd3dfecf07e868379441ca8c295dde6c1aa2303c6"
+  },
+  "requests": {
+    "memory-reliability/1:initial": {
+      "request_sha256": "6cf705a43e87a1a3791faefbbc48a809253d278a7692a17656771f8278a9fb9c",
+      "wire_sha256": "b941106cb2fe3f4b120841736a0e6a4748c7b7511b6e7a56023416e2e862b675",
+      "wire_bytes": 26157,
+      "instruction_codepoints": 11994
+    },
+    "memory-reliability/1:continuation": {
+      "request_sha256": "d671345ff88d55f08112d1ad59a3b1996a97379c0d86c4a4f7bc7175705b6133",
+      "wire_sha256": "d8d8c5d79d14f721b916defaafac77490c671cf17ab51ee5461e3e36e5e2d645",
+      "wire_bytes": 28960,
+      "instruction_codepoints": 9833
+    },
+    "memory-reliability/2:initial": {
+      "request_sha256": "c59ab5bfc8606097426cb76d8326e5032f2c98a9e881487df90f19d16b3c74a9",
+      "wire_sha256": "16d4db0a615a458f98019943afef46119e67ef0f4a25bb1acad2bdd8427a3a35",
+      "wire_bytes": 26306,
+      "instruction_codepoints": 11991
+    },
+    "memory-reliability/2:continuation": {
+      "request_sha256": "7e4896ab7182da65b5ac37ced0c102fe893a037ee59feb425dab2a4de9c45ba5",
+      "wire_sha256": "b854372f8883e3892da02f5962350935d8bf2781f0495ab10c6299c43f89ef54",
+      "wire_bytes": 29109,
+      "instruction_codepoints": 9830
+    },
+    "memory-reliability/3:initial": {
+      "request_sha256": "8ad2855ca41e5480f4b879f6026eb0b80883b8d3b2d160cdb97d873f519694c5",
+      "wire_sha256": "390daffe3e87af7fdb406e0460efab7ebfc7e7f49e0f944c47b780fa8ecbd493",
+      "wire_bytes": 27375,
+      "instruction_codepoints": 11976
+    },
+    "memory-reliability/3:continuation": {
+      "request_sha256": "802f5bb34f90319dba43f4342b759f735ced45bba3d3e71ca5701d0c75220523",
+      "wire_sha256": "ce818fc423697068368130c39bbd2beb875f64f2540911da540f05e955a9765d",
+      "wire_bytes": 30178,
+      "instruction_codepoints": 9815
+    },
+    "memory-reliability/4:initial": {
+      "request_sha256": "d720e31ae6c3cb23c230bcce72f89d2c6489cba895208c1f839c229798ac59a9",
+      "wire_sha256": "6ea4322ce2bb60c993c928fbfb5893011b50e2949a1a499e4f2f36722669341e",
+      "wire_bytes": 28390,
+      "instruction_codepoints": 11976
+    },
+    "memory-reliability/4:continuation": {
+      "request_sha256": "20310b2b44aa9964ec2ffafe716f556bf486897e54110ac4913cb3feb8bf5307",
+      "wire_sha256": "89c5f8c263f8901fa034cb2c24e4bcca07c7d356480343e5c45cbaec24936e7a",
+      "wire_bytes": 31193,
+      "instruction_codepoints": 9815
+    },
+    "memory-reliability/5:initial": {
+      "request_sha256": "dd6a928b4959966268ecaf4c28048e3f74ef651b28ceff068bb736e8147b2ad2",
+      "wire_sha256": "f140cbbf549ab653ffbe4e36aa8fba8039169d4b537c92067d19093bb665f68c",
+      "wire_bytes": 28472,
+      "instruction_codepoints": 11991
+    },
+    "memory-reliability/5:continuation": {
+      "request_sha256": "df9fdb9e438f0eae479de1f70731ca5224e476012e0aefeb704193410e35a4d5",
+      "wire_sha256": "e975ecb41ed91b8a4e73fd9ce6d79eefb55a522f0aa0917d00d8acc3c38e7a17",
+      "wire_bytes": 31275,
+      "instruction_codepoints": 9830
+    },
+    "memory-reliability/6:initial": {
+      "request_sha256": "29b63005c1d457ab25adca1ed05153b8d1b68108633f23302cfc21f7b1d58c28",
+      "wire_sha256": "d97a9abd5785e14c3c8c6763cf89f9829594f691b12c9b7c587fe5175168e972",
+      "wire_bytes": 28472,
+      "instruction_codepoints": 11991
+    },
+    "memory-reliability/6:continuation": {
+      "request_sha256": "2b0381ceb0f57275a7b386248687c390a14611b78a92860bf8adc8f8a8e1b886",
+      "wire_sha256": "d8d239174e25e3e49b7e593aa697b06f9ce00bad88db3691aaab8ea36e5cd743",
+      "wire_bytes": 31275,
+      "instruction_codepoints": 9830
+    },
+    "memory-reliability/7:initial": {
+      "request_sha256": "29b63005c1d457ab25adca1ed05153b8d1b68108633f23302cfc21f7b1d58c28",
+      "wire_sha256": "d97a9abd5785e14c3c8c6763cf89f9829594f691b12c9b7c587fe5175168e972",
+      "wire_bytes": 28472,
+      "instruction_codepoints": 11991
+    },
+    "memory-reliability/7:continuation": {
+      "request_sha256": "2b0381ceb0f57275a7b386248687c390a14611b78a92860bf8adc8f8a8e1b886",
+      "wire_sha256": "d8d239174e25e3e49b7e593aa697b06f9ce00bad88db3691aaab8ea36e5cd743",
+      "wire_bytes": 31275,
+      "instruction_codepoints": 9830
+    }
+  }
+}

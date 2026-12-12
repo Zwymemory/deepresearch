@@ -57,6 +57,229 @@ class AgentRuntimePostgresIT {
     record Bridge(JdbcTemplate db,TransactionTemplate tx,AgentEvidenceAuthority authority,EvidenceService service,
                   AgentPublicationController publication,EvidenceDtos.Identifiers ids,AtomicInteger reads,String text) {}
 
+    @Test void nativeCheckCompletionUsesOnlyTheSettledRepairReceipt() {
+        var b=bridge(20);
+        b.db.update("UPDATE agent_workflow_run SET context_snapshot=?::jsonb WHERE run_id=?",
+                canonical(object("code_workspace_binding",object("evidence_capacity_policy","project-evidence-capacity/1",
+                        "check_payload_capacity_policy","project-check-payload-capacity/1",
+                        "check_repair_policy","project-check-repair-payload/1"))),b.ids.run_id());
+        var evidence=b.service.read("Bearer fixture-service",new EvidenceDtos.ReadRequest(
+                operation(b,1,"TOOL"),"ragflow:dataset:document:chunk"));
+        var ids=operation(b,2,"TOOL");
+        var grant=b.authority.authorize("Bearer fixture-service","check_claims",ids);
+        String checkId="check-"+"a".repeat(48), investigation="b".repeat(64), claimId="claim-"+checkId+"-0";
+        var scope=object("subject","API limits","version",known("2.0"),"valid_at",unknown("No applicable date"),"conditions",List.of());
+        var request=object("protocol_version","evidence-check/4","check_id",checkId,"investigation_id",investigation,
+                "dispute_round",0,"parent_check_id",null,"prior_relations",List.of(),"evidence",List.of(evidence),
+                "claims",List.of(object("claim_id",claimId,"text","Version 2.0 allows 100 requests.","kind","factual","applicability",scope)),
+                "original_context",object("contract_version","agent-obligation-context/1","question","question",
+                        "constraints",List.of(),"obligations",List.of(),"claim_bindings",List.of()));
+        String requestHash=sha(canonical(request)), original="model:agent:check-"+sha(checkId).substring(0,32);
+        var store=new JdbcEvidenceStore(b.db,b.tx);
+        store.prepare(grant,checkId,investigation,0,null,"d".repeat(64),requestHash,request);
+        b.db.update("INSERT INTO agent_research_investigation_progress(run_id,investigation,current_call_id,claim_token) VALUES (?,?,?,?::uuid)",
+                ids.run_id(),investigation,ids.call_id(),ids.claim_token());
+        var response=object("claims",List.of(object("claim_id",claimId,"limitations",List.of(),"answer_alignment","unresolved",
+                "relations",List.of(object("evidence_id",evidence.path("evidence_id"),"relation","insufficient",
+                        "source_alignment","unresolved","quote",b.text,"reason","Fixture does not establish coverage")))),
+                "follow_up_actions",List.of(),"planning_alignment",object("status","uncertain","reason","Fixture"));
+        String responseHash=sha(canonical(response));
+        b.db.update("INSERT INTO agent_research_operation(run_id,operation_key,attempt,kind,purpose,request_hash,status,input_reserved,output_reserved,claim_token) VALUES (?,?,1,'MODEL','CHECK',?,'RESERVED',100,4096,?::uuid)",
+                ids.run_id(),original,sha(original),ids.claim_token());
+        b.db.update("UPDATE agent_research_operation SET status='UNKNOWN',actual_usage='{}',settled_at=now() WHERE run_id=? AND operation_key=?",ids.run_id(),original);
+        assertThatThrownBy(()->b.service.complete("Bearer fixture-service",new EvidenceDtos.CompleteRequest(ids,checkId,original,response)))
+                .isInstanceOf(EvidenceException.class);
+        for(var modelId:List.of(original+"-wrong-request",original+"-wrong-response",original+"-repair-1")) {
+            var binding=object("check_id",checkId,"request_sha256",modelId.endsWith("wrong-request")?"e".repeat(64):requestHash,
+                    "response_sha256",modelId.endsWith("wrong-response")?"f".repeat(64):responseHash,
+                    "project_check_repair_policy","project-check-repair-payload/1","verifier_repair","evidence-check-repair/1","repair_of",original);
+            b.db.update("INSERT INTO agent_research_operation(run_id,operation_key,attempt,kind,purpose,request_hash,status,input_reserved,output_reserved,claim_token) VALUES (?,?,1,'MODEL','CHECK',?,'RESERVED',100,4096,?::uuid)",
+                    ids.run_id(),modelId,sha(modelId),ids.claim_token());
+            b.db.update("UPDATE agent_research_operation SET status='SETTLED',safe_result=?::jsonb,actual_usage='{}',settled_at=now() WHERE run_id=? AND operation_key=?",
+                    canonical(object("value",response,"request_binding",binding)),ids.run_id(),modelId);
+            if (!modelId.endsWith("-repair-1")) {
+                assertThatThrownBy(()->b.service.complete("Bearer fixture-service",new EvidenceDtos.CompleteRequest(ids,checkId,modelId,response)))
+                        .isInstanceOf(EvidenceException.class);
+                assertThat(store.check(grant,checkId).status()).isEqualTo("AWAITING_MODEL");
+            }
+        }
+        var result=b.service.complete("Bearer fixture-service",new EvidenceDtos.CompleteRequest(ids,checkId,original+"-repair-1",response));
+        assertThat(result.verification().path("model_call_id").asText()).isEqualTo(original+"-repair-1");
+        assertThat(result.verification().path("response")).isEqualTo(response);
+        assertThat(result.verification().path("response_sha256").asText()).isEqualTo(responseHash);
+        assertThat(store.check(grant,checkId).status()).isEqualTo("COMPLETED");
+        b.authority.settle(grant,object("records",result.records(),"check_id",checkId,"gaps",List.of()));
+        var proof=new AgentResearchStateService(b.db).proof(grant,List.of());
+        assertThat(proof.path("investigation_attempts").get(0).path("status").asText()).isEqualTo("completed");
+        assertThat(b.db.queryForObject("SELECT status FROM agent_research_operation WHERE run_id=? AND operation_key=?",String.class,ids.run_id(),original))
+                .isEqualTo("UNKNOWN");
+    }
+
+    @Test void compactCheckMetadataReauthorizesExactSettledToolAcrossLeaseRecovery() {
+        var b=bridge(20);
+        b.db.update("UPDATE agent_workflow_run SET context_snapshot=?::jsonb WHERE run_id=?",
+                canonical(object("code_workspace_binding",object("evidence_capacity_policy","project-evidence-capacity/1",
+                        "check_payload_capacity_policy","project-check-payload-capacity/1"))),b.ids.run_id());
+        var ids=operation(b,2,"TOOL");
+        String identity="check-"+"a".repeat(48), investigation="b".repeat(64), responseHash="c".repeat(64);
+        var request=object("protocol_version","evidence-check/4");
+        String requestHash=sha(canonical(request));
+        var grant=b.authority.authorize("Bearer fixture-service","check_claims",ids);
+        var store=new JdbcEvidenceStore(b.db,b.tx);
+        store.prepare(grant,identity,investigation,0,null,"d".repeat(64),requestHash,request);
+        var verification=object("protocol_version","evidence-check/4","model_call_id","model:fixture",
+                "request_sha256",requestHash,"response_sha256",responseHash);
+        var nativeResult=object("records",List.of(),"verification",verification);
+        String recordsHash=sha(canonical(nativeResult.path("records"))), resultHash="e".repeat(64);
+        store.completeCheck(grant,identity,responseHash,"assessment-fixture",nativeResult);
+        b.db.update("INSERT INTO agent_research_investigation_progress(run_id,investigation,current_call_id,claim_token) VALUES (?,?,?,?::uuid)",
+                ids.run_id(),investigation,ids.call_id(),ids.claim_token());
+        var wrapped=object("schema_version","project-check-tool-result/1","run_id",ids.run_id(),
+                "result_sha256",resultHash,"records_sha256",recordsHash,
+                "result",object("check_id",identity,"investigation_id",investigation,"verification",verification));
+        assertThatThrownBy(()->b.service.investigation("Bearer fixture-service",
+                new EvidenceDtos.InvestigationRequest(ids,investigation,identity))).isInstanceOf(RuntimeException.class);
+        b.authority.settle(grant,wrapped);
+        var initial=b.service.investigation("Bearer fixture-service",
+                new EvidenceDtos.InvestigationRequest(ids,investigation,identity));
+        assertThat(initial).isEqualTo(object("check_id",identity,"investigation_id",investigation,
+                "status","COMPLETED","request_sha256",requestHash,"response_sha256",responseHash,
+                "result_sha256",resultHash,"records_sha256",recordsHash));
+        var proof=new AgentResearchStateService(b.db).proof(grant,List.of());
+        assertThat(proof.path("investigation_attempts").get(0).path("status").asText()).isEqualTo("completed");
+        var tampered=wrapped.deepCopy().put("records_sha256","f".repeat(64)).put("result_sha256","a".repeat(64));
+        assertThat(com.deepresearch.evidence.EvidenceCapacity.matchesToolRecords(tampered,nativeResult,
+                ids.run_id(),identity,investigation,true)).isFalse();
+        String recovered=UUID.randomUUID().toString();
+        b.db.update("UPDATE agent_workflow_run SET claim_token=?::uuid WHERE run_id=?",recovered,ids.run_id());
+        var fresh=new EvidenceDtos.Identifiers(ids.project_id(),ids.run_id(),ids.task_id(),ids.call_id(),recovered);
+        assertThat(b.service.investigation("Bearer fixture-service",
+                new EvidenceDtos.InvestigationRequest(fresh,investigation,identity))).isEqualTo(initial);
+        assertThatThrownBy(()->b.service.investigation("Bearer fixture-service",
+                new EvidenceDtos.InvestigationRequest(ids,investigation,identity))).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(()->b.service.investigation("Bearer fixture-service",
+                new EvidenceDtos.InvestigationRequest(fresh,investigation,"check-wrong"))).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(()->b.service.investigation("Bearer fixture-service",
+                new EvidenceDtos.InvestigationRequest(fresh,"other-investigation",identity))).isInstanceOf(RuntimeException.class);
+        b.db.update("UPDATE agent_workflow_grant SET revoked_at=now() WHERE run_id=?",ids.run_id());
+        assertThatThrownBy(()->b.service.investigation("Bearer fixture-service",
+                new EvidenceDtos.InvestigationRequest(fresh,investigation,identity))).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test void compactProjectPublicationRestoresExactSealedClaimsBeforeOwnerFinalization() throws Exception {
+        // Storage/projection integration only: workspace review is controlled here;
+        // native engineering test receipts are covered by the separate live acceptance.
+        var b=bridge(20);
+        b.db.update("UPDATE agent_workflow_run SET context_snapshot=context_snapshot || ?::jsonb WHERE run_id=?",
+                canonical(object("code_workspace_binding",object("report_projection","project-report-projection/2"))),b.ids.run_id());
+        var projects=mock(ProjectWorkspaceService.class);
+        org.mockito.Mockito.when(projects.compactReport(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq(b.ids.run_id()))).thenReturn(true);
+        org.mockito.Mockito.when(projects.separateReportProof(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq(b.ids.run_id()))).thenReturn(true);
+        org.mockito.Mockito.when(projects.publicationReview(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq(b.ids.run_id()))).thenReturn(object("storage_projection_test",true));
+        org.springframework.test.util.ReflectionTestUtils.setField(b.publication,"projects",projects);
+        var packet=supportedPacket(b);var request=new EvidenceDtos.ReportRequest(packet.identifiers());
+        var result=b.publication.publish("Bearer fixture-service",request);
+        assertThat(result.has("claims")).isFalse();
+        assertThat(result.path("claims_projection").path("claim_count").asInt()).isEqualTo(1);
+        assertThat(b.publication.publish("Bearer fixture-service",request)).isEqualTo(result);
+        var proof=JSON.readTree(b.db.queryForObject("SELECT proof::text FROM agent_research_publication WHERE run_id=? AND status='COMPLETED'",String.class,b.ids.run_id()));
+        assertThat(proof.path("claims")).hasSize(1);
+        var repo=new WorkflowRepository(b.db,JSON);
+        var citations=JSON.convertValue(result.path("citations"),new com.fasterxml.jackson.core.type.TypeReference<List<String>>(){});
+        var sealed=b.tx.execute(status->repo.sealedAgentReport(b.ids.run_id(),result.path("answer").asText(),citations,"SUCCEEDED"));
+        assertThat(sealed).isPresent();
+        assertThat(sealed.orElseThrow().path("claims")).isEqualTo(proof.path("claims"));
+        var workflows=new WorkflowService(repo,mock(AgentStateService.class),mock(UserContextService.class),JSON,true,Duration.ofSeconds(180));
+        b.db.update("UPDATE agent_workflow_run SET status='FINALIZING',stage='FINALIZING' WHERE run_id=?",b.ids.run_id());
+        var finalize=new WorkflowDtos.FinalizeRequest(b.ids.claim_token(),"SUCCEEDED",result.path("answer").asText(),citations,null,null,null);
+        assertThat(workflows.finalizeRun(b.ids.run_id(),finalize).replayed()).isFalse();
+        assertThat(workflows.finalizeRun(b.ids.run_id(),finalize).replayed()).isTrue();
+        var view=JSON.readTree(repo.find(b.ids.run_id()).orElseThrow().finalResponseJson());
+        assertThat(view.path("claims")).isEqualTo(proof.path("claims"));
+        b.db.update("UPDATE agent_research_publication SET proof=jsonb_set(proof,'{claims}','[]'::jsonb) WHERE run_id=?",b.ids.run_id());
+        assertThatThrownBy(()->repo.sealedAgentReport(b.ids.run_id(),result.path("answer").asText(),citations,"SUCCEEDED"))
+                .hasMessageContaining("publication claims proof invalid");
+    }
+
+    private String formatMemory(Bridge b,String question) {
+        String id="pm-"+UUID.randomUUID();
+        b.db.update("""
+            INSERT INTO research_personal_memory(memory_id,tenant_id,owner_id,scope,scope_key,kind,memory_key,content)
+            VALUES (?,'tenant','opaque:owner','user','__user__','preference',?,'回复末尾换行写：'||chr(10)||'- ʕง•ᴥ•ʔง.')
+            """,id,id);
+        var item=(com.fasterxml.jackson.databind.node.ObjectNode)PersonalMemoryService.record(
+            b.db.queryForMap("SELECT * FROM research_personal_memory WHERE memory_id=?",id));item.remove("status");
+        var memory=object("schema_version","personal-memory-context/1","trusted_as_evidence",false,"records",List.of(item));
+        var context=object("answer_presentation_policy","answer-presentation/1","personal_memory",memory,
+            "personal_memory_binding",object("project_id",b.ids.project_id(),"projection_sha256",sha(canonical(memory)),"canonical_bytes",PersonalMemoryService.bytes(memory)));
+        b.db.update("UPDATE agent_workflow_run SET question=?,context_snapshot=?::jsonb WHERE run_id=?",question,canonical(context),b.ids.run_id());
+        return id;
+    }
+
+    @Test void savedLiteralEndingIsSealedWithTheAuthoritativeAnswerAndRevokedBeforeReplayOrFinalize() {
+        var b=bridge(20);String memory=formatMemory(b,"question");var packet=supportedPacket(b);
+        var request=new EvidenceDtos.ReportRequest(packet.identifiers());
+        var result=b.publication.publish("Bearer fixture-service",request);
+        assertThat(result.path("terminal_status").asText()).isEqualTo("SUCCEEDED");
+        String answer=result.path("answer").asText();
+        assertThat(answer).endsWith("\n- ʕง•ᴥ•ʔง.");
+        assertThat(result.path("answer_sha256").asText()).isEqualTo(sha(answer));
+        assertThat(result.path("answer_presentation").path("source_id").asText()).isEqualTo(memory);
+        assertThat(result.path("claims").toString()).doesNotContain("ʕง•ᴥ•ʔง");
+        assertThat(canonical(b.publication.publish("Bearer fixture-service",request))).isEqualTo(canonical(result));
+        var repo=new WorkflowRepository(b.db,JSON);
+        var citations=JSON.convertValue(result.path("citations"),new com.fasterxml.jackson.core.type.TypeReference<List<String>>(){});
+        var sealed=b.tx.execute(status->repo.sealedAgentReport(b.ids.run_id(),answer,citations,"SUCCEEDED"));
+        assertThat(sealed).isPresent();
+        b.db.update("UPDATE research_personal_memory SET revision=revision+1,content='回复末尾写：new-ending' WHERE memory_id=?",memory);
+        assertThatThrownBy(()->b.publication.publish("Bearer fixture-service",request)).hasMessageContaining("RESEARCH_MEMORY_REVOKED");
+        var revoked=b.tx.execute(status->repo.sealedAgentReport(b.ids.run_id(),answer,citations,"SUCCEEDED"));
+        assertThat(revoked).isEmpty();
+    }
+
+    @Test void currentQuestionCanSuppressOrReplaceSavedEndingWithoutChangingEvidenceJudgment() {
+        for(String question:List.of("question。不要添加后缀。","question。回复末尾换行写：DONE.")) {
+            var b=bridge(20);formatMemory(b,question);var packet=supportedPacket(b);
+            var result=b.publication.publish("Bearer fixture-service",new EvidenceDtos.ReportRequest(packet.identifiers()));
+            assertThat(result.path("terminal_status").asText()).isEqualTo("SUCCEEDED");
+            assertThat(result.path("answer").asText()).doesNotContain("ʕง•ᴥ•ʔง");
+            if(question.endsWith("DONE."))assertThat(result.path("answer").asText()).endsWith("\nDONE.");
+            assertThat(result.path("answer_sha256").asText()).isEqualTo(sha(result.path("answer").asText()));
+        }
+    }
+
+    @Test void finalizedAnswerKeepsItsFormatMetadataAndExactReplayAfterLaterMemoryArchive() {
+        var b=bridge(20);String memory=formatMemory(b,"question");var packet=supportedPacket(b);
+        var report=b.publication.publish("Bearer fixture-service",new EvidenceDtos.ReportRequest(packet.identifiers()));
+        var repo=new WorkflowRepository(b.db,JSON);
+        var workflows=new WorkflowService(repo,mock(AgentStateService.class),mock(UserContextService.class),JSON,true,Duration.ofSeconds(180));
+        b.db.update("UPDATE agent_workflow_run SET status='FINALIZING',stage='FINALIZING' WHERE run_id=?",b.ids.run_id());
+        var request=new WorkflowDtos.FinalizeRequest(b.ids.claim_token(),"SUCCEEDED",report.path("answer").asText(),List.of("kb:ragflow:dataset:document:chunk"),null,null,null);
+        assertThat(workflows.finalizeRun(b.ids.run_id(),request).replayed()).isFalse();
+        JsonNode response;
+        try{response=JSON.readTree(repo.find(b.ids.run_id()).orElseThrow().finalResponseJson());}
+        catch(Exception invalid){throw new AssertionError(invalid);}
+        assertThat(canonical(response.path("answer_presentation"))).isEqualTo(canonical(report.path("answer_presentation")));
+        b.db.update("UPDATE research_personal_memory SET archived=true,revision=revision+1 WHERE memory_id=?",memory);
+        assertThat(workflows.finalizeRun(b.ids.run_id(),request).replayed()).isTrue();
+        var changed=new WorkflowDtos.FinalizeRequest(b.ids.claim_token(),"SUCCEEDED",report.path("answer").asText()+" changed",List.of("kb:ragflow:dataset:document:chunk"),null,null,null);
+        assertThatThrownBy(()->workflows.finalizeRun(b.ids.run_id(),changed)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test void expiredArchivedAndRestoredOldRevisionsCannotSealOrFinalizeTheOldFormat() {
+        for(String change:List.of("archived=true","expires_at=now()-interval '1 second'","revision=revision+2")) {
+            var b=bridge(20);String memory=formatMemory(b,"question");var packet=supportedPacket(b);
+            var result=b.publication.publish("Bearer fixture-service",new EvidenceDtos.ReportRequest(packet.identifiers()));
+            b.db.update("UPDATE research_personal_memory SET "+change+" WHERE memory_id=?",memory);
+            assertThatThrownBy(()->b.authority.reportPresentation(b.authority.authorize("Bearer fixture-service","publish_evidence",packet.identifiers())))
+                .hasMessageContaining("RESEARCH_MEMORY_REVOKED");
+            var citations=JSON.convertValue(result.path("citations"),new com.fasterxml.jackson.core.type.TypeReference<List<String>>(){});
+            var repo=new WorkflowRepository(b.db,JSON);
+            var revoked=b.tx.execute(status->repo.sealedAgentReport(b.ids.run_id(),result.path("answer").asText(),citations,"SUCCEEDED"));
+            assertThat(revoked).isEmpty();
+        }
+    }
+
     private Bridge bridge(int toolCap) {
         var data=new DriverManagerDataSource(PG.getJdbcUrl(),PG.getUsername(),PG.getPassword());
         var db=new JdbcTemplate(data);var manager=new DataSourceTransactionManager(data);var tx=new TransactionTemplate(manager);

@@ -308,3 +308,22 @@ async def test_restore_checks_current_binding_and_revocation_before_replaying_se
     await runner.run_claimed(run.model_copy(update={"claim_token": "claim-restored"}))
     assert len(model.requests) == 1 and not tools.calls
     assert runner.last_error_code == expected
+
+
+def test_project_snapshot_view_needs_its_frozen_server_projection_policy_and_keeps_original_hash():
+    value = selected_context()
+    value['prior_progress']['schema_version'] = 'research-progress-context/2'
+    value['prior_progress']['selection'] = {'projection_policy': 'engineering-progress-snapshot/1'}
+    with pytest.raises(WorkflowExecutionError):
+        frozen_progress(value)
+    value["code_workspace_binding"] = {
+        "progress_selection_policy": "engineering-progress-snapshot/1"
+    }
+    projected, binding = frozen_progress(value)
+    assert projected == value['prior_progress']
+    assert binding['projection_sha256'] == value['prior_progress_binding']['projection_sha256']
+    projected['records'].clear()
+    assert value['prior_progress']['records']
+    value['prior_progress']['selection']['projection_policy'] = 'user-selected-override'
+    with pytest.raises(WorkflowExecutionError):
+        frozen_progress(value)

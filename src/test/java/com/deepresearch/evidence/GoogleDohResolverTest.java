@@ -40,6 +40,26 @@ class GoogleDohResolverTest {
                 SafeWebReaderTest.ip("151.101.0.223"), SafeWebReaderTest.ip("2606:4700::1111"));
         assertThat(calls).hasValue(2);
     }
+    @Test void transientTransportFailureUsesOnlySecondPinnedBootstrap() throws Exception {
+        var calls=new AtomicInteger();
+        var resolver=new GoogleDohResolver((u,a,t,m)->{
+            if(calls.getAndIncrement()==0) throw new java.net.SocketTimeoutException("transient");
+            String ip=calls.get()==2?"8.8.4.4":"8.8.8.8";
+            assertThat(a).containsExactly(SafeWebReaderTest.ip(ip));
+            int type=u.getQuery().contains("type=1&")?1:28;
+            return response(answer(type==1?rr("example.org.",1,"151.101.0.223"):"",type),ip);
+        });
+        assertThat(resolver.resolve("example.org")).containsExactly(SafeWebReaderTest.ip("151.101.0.223"));
+        assertThat(calls).hasValue(3);
+    }
+    @Test void anInvalidDnsAnswerNeverUsesFallback() {
+        var calls=new AtomicInteger();
+        var resolver=new GoogleDohResolver((u,a,t,m)->{
+            calls.incrementAndGet();return response(answer(rr("example.org.",1,"127.0.0.1"),1),"8.8.8.8");
+        });
+        assertThatThrownBy(()->resolver.resolve("example.org")).hasMessageContaining("SOURCE_ADDRESS_DENIED");
+        assertThat(calls).hasValue(1);
+    }
     @Test void invalidDnsResponsesAreNotUsedAsTargets() {
         for (String body : List.of(answer(rr("example.org.",1,"8.8.8.8"),1).replace("\"Status\":0", "\"Status\":2"),
                 answer(rr("example.org.",1,"8.8.8.8"),1).replace("\"TC\":false", "\"TC\":true"),

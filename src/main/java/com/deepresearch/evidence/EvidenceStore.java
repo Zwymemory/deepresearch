@@ -12,6 +12,7 @@ public interface EvidenceStore {
     JsonNode readMetadata(EvidenceAuthority.Grant grant, String receiptId);
     void put(EvidenceAuthority.Grant grant, JsonNode record);
     JsonNode get(EvidenceAuthority.Grant grant, String type, String id);
+    default boolean fitsCheckRequestStorage(String request) { return true; }
     CheckState prepare(EvidenceAuthority.Grant grant, String checkId, String investigation, int round, String parentId,
                        String fingerprint, String requestHash, JsonNode request);
     CheckState check(EvidenceAuthority.Grant grant, String checkId);

@@ -19,14 +19,17 @@ from deepresearch_workflow.model import conservative_token_estimate
 
 
 def test_memory_agent_budget_accepts_new_finite_limits_and_preserves_legacy_defaults():
-    budget = AgentRunBudget(runtime="agent", maxInputTokens=240000,
+    budget = AgentRunBudget(runtime="agent", maxInputTokens=480000, maxTokens=400000,
                             maxModelCalls=24, maxDecisionSteps=16)
-    assert budget.max_input_tokens == 240000
+    assert budget.max_input_tokens == 480000
+    assert budget.max_tokens == 400000
     assert budget.max_decision_steps == 16
+    prior = AgentRunBudget(runtime="agent", maxInputTokens=240000, maxTokens=200000)
+    assert (prior.max_input_tokens, prior.max_tokens) == (240000, 200000)
     old = AgentRunBudget(runtime="agent")
     assert (old.max_input_tokens, old.max_decision_steps, old.max_model_calls) == (64000, 8, 16)
-    for field, value in [("maxInputTokens", 240001), ("maxModelCalls", 25),
-                         ("maxDecisionSteps", 17), ("maxTokens", 200001), ("maxCostCny", 2.01)]:
+    for field, value in [("maxInputTokens", 480001), ("maxModelCalls", 25),
+                         ("maxDecisionSteps", 17), ("maxTokens", 400001), ("maxCostCny", 2.01)]:
         with pytest.raises(ValidationError):
             AgentRunBudget.model_validate({"runtime": "agent", field: value})
 

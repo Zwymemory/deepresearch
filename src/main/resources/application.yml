@@ -70,6 +70,9 @@ tavily:
   api-key: ${TAVILY_API_KEY:}
 
 deepresearch:
+  conversation:
+    summary:
+      provider: ${DEEPRESEARCH_CONVERSATION_SUMMARY_PROVIDER:deepseek}
   retrieval:
     provider: ${DEEPRESEARCH_RETRIEVAL_PROVIDER:legacy}
   ragflow:
@@ -149,7 +152,7 @@ deepresearch:
     # CNY/百万 token；价格是运行配置，应随 provider 官方价格调整。
     input-cost-per-million: 1.00
     output-cost-per-million: 2.00
-    kb-search-top-k: 3
+    kb-search-top-k: 5
     kb-search-recall-k: 20
     kb-search-candidate-k: 10
   mcp:

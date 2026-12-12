@@ -71,6 +71,7 @@ public class ResearchProgressRepository {
             JOIN agent_research_run r ON r.run_id=m.run_id AND r.project_id=m.project_id
               AND r.tenant_id=m.tenant_id AND r.owner_id=m.owner_id
             JOIN agent_workflow_run w ON w.run_id=r.run_id
+            JOIN agent_session s ON s.session_id=w.session_id AND s.user_id=w.user_id
             JOIN research_project p ON p.project_id=m.project_id AND p.tenant_id=m.tenant_id AND p.owner_id=m.owner_id
             WHERE m.tenant_id=? AND m.owner_id=? AND w.user_id=?
             """+(project==null?"":" AND m.project_id=?")
@@ -82,6 +83,26 @@ public class ResearchProgressRepository {
         if(project!=null) args.add(project);
         if(run!=null) args.add(run);
         return args.toArray();
+    }
+    /** Wider bounded window only for automatic cross-question recall. Exclusions happen
+     * before LIMIT; explicit resume and ancestor lookup keep their existing contract. */
+    List<JsonNode> recallCandidates(AuthPrincipal p,String excludedProject,String excludedSession) {
+        var args=new ArrayList<Object>(List.of(p.tenantId(),p.userId(),p.storageUserId()));
+        if(excludedProject!=null) args.add(excludedProject);
+        if(excludedSession!=null) args.add(excludedSession);
+        args.add(ResearchRecallAssembler.CANDIDATE_LIMIT);
+        return db.query("""
+            SELECT m.payload::text FROM research_progress_memory m
+            JOIN agent_research_run r ON r.run_id=m.run_id AND r.project_id=m.project_id
+              AND r.tenant_id=m.tenant_id AND r.owner_id=m.owner_id
+            JOIN agent_workflow_run w ON w.run_id=r.run_id
+            JOIN agent_session s ON s.session_id=w.session_id AND s.user_id=w.user_id
+            JOIN research_project p ON p.project_id=m.project_id AND p.tenant_id=m.tenant_id AND p.owner_id=m.owner_id
+            WHERE m.tenant_id=? AND m.owner_id=? AND w.user_id=?
+            """+(excludedProject==null?"":" AND m.project_id<>?")
+                +(excludedSession==null?"":" AND w.session_id<>?")
+                +" ORDER BY m.saved_at DESC,m.run_id LIMIT ?",
+            (rs,n)->parse(rs.getString(1)),args.toArray());
     }
     List<JsonNode> evidence(String project,String run,AuthPrincipal p) {
         return db.query("""
@@ -145,9 +166,13 @@ public class ResearchProgressRepository {
     List<JsonNode> frozenPredecessors(String project,String run,AuthPrincipal p) {
         JsonNode context=parse(db.queryForObject("SELECT context_snapshot::text FROM agent_workflow_run WHERE run_id=?",String.class,run));
         var result=new ArrayList<JsonNode>();
+        boolean engineering="research-progress-context/2".equals(context.path("prior_progress").path("schema_version").asText());
+        if(engineering && !EngineeringProgressView.POLICY.equals(context.path("code_workspace_binding").path("progress_selection_policy").asText()))
+            throw new IllegalStateException("PREDECESSOR_CHANGED");
         for(var selected:context.path("prior_progress").path("records")) {
             var rows=saved(project,p,selected.path("source_run_id").asText());
-            if(rows.size()!=1 || !sha(canonical(rows.get(0))).equals(selected.path("snapshot_sha256").asText())
+            if(rows.size()!=1 || !(engineering?EngineeringProgressView.matches(rows.get(0),selected)
+                    :sha(canonical(rows.get(0))).equals(selected.path("snapshot_sha256").asText()))
                     || !referencesAccessible(project,p,rows.get(0))) throw new IllegalStateException("PREDECESSOR_CHANGED");
             result.add(rows.get(0));
         }

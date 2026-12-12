@@ -11,13 +11,12 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from langgraph.checkpoint.serde._msgpack import SAFE_MSGPACK_TYPES
-from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from .agent_budget import SqlAgentLedger
 from .agent_model import OpenAIAgentModel
 from .agent_runtime import AutonomousResearchGraph
 from .auth import ServiceJwtProvider
+from .checkpoint_codec import checkpoint_serializer
 from .control_plane import HttpControlPlaneClient
 from .domain import AgentRunBudget, RunBudget
 from .evidence_client import HttpEvidenceBackend
@@ -66,7 +65,7 @@ class ServiceRuntime:
         # import-order sensitive because LangGraph reads it at module import time.
         saver = AsyncPostgresSaver(
             connections,
-            serde=JsonPlusSerializer(allowed_msgpack_modules=SAFE_MSGPACK_TYPES),
+            serde=checkpoint_serializer(),
         )
         if self.settings.checkpointer_setup:
             await saver.setup()

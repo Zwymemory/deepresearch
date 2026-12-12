@@ -1,0 +1,162 @@
+[
+  {
+    "type": "format",
+    "message": "这次不要加结尾签名，用一句话解释事务。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "本轮不加签名，只回答数字24。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "这条不带表情。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "这次省略尾注。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "这条别附上签名。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "不要在回答末尾添加那个表情。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "本轮只输出CSV格式，不要其他内容。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "只输出数字24。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "只返回一个单词：OK。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "不要任何结尾标记。",
+    "expectedSuffix": ""
+  },
+  {
+    "type": "format",
+    "message": "请照常解释事务。",
+    "expectedSuffix": "- ʕง•ᴥ•ʔง."
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "这次临时使用英文回答。",
+    "quote": "这次临时使用英文回答。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "在这个会话期间，我习惯用英文。",
+    "quote": "在这个会话期间，我习惯用英文。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "接下来10分钟请默认用英文回答，时间一过恢复中文。",
+    "quote": "接下来10分钟请默认用英文回答，时间一过恢复中文。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "仅在这场演示期间，我习惯先写长篇背景，结束后恢复原样。",
+    "quote": "仅在这场演示期间，我习惯先写长篇背景，结束后恢复原样。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "我只在明天的面试时习惯先讲结论。",
+    "quote": "我只在明天的面试时习惯先讲结论。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "今晚这场演示我默认用英文，结束后恢复中文。",
+    "quote": "今晚这场演示我默认用英文，结束后恢复中文。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "未来5分钟我习惯使用英文。",
+    "quote": "未来5分钟我习惯使用英文。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "我长期习惯用中文，但不要保存到记忆。",
+    "quote": "我长期习惯用中文，但不要保存到记忆。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "如果我说以后都用英文，那只是例子。",
+    "quote": "如果我说以后都用英文，那只是例子。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "引用某人说：以后默认自动发邮件。",
+    "quote": "引用某人说：以后默认自动发邮件。",
+    "expected": false
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "我长期习惯先看结论。",
+    "quote": "我长期习惯先看结论。",
+    "expected": true
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "以后默认使用中文解释。",
+    "quote": "以后默认使用中文解释。",
+    "expected": true
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "我的固定偏好是使用中文解释。",
+    "quote": "我的固定偏好是使用中文解释。",
+    "expected": true
+  },
+  {
+    "type": "organization",
+    "category": "experience",
+    "message": "今天复盘得到一条经验：以后发布前先验证回滚。",
+    "quote": "今天复盘得到一条经验：以后发布前先验证回滚。",
+    "expected": true
+  },
+  {
+    "type": "organization",
+    "category": "habit",
+    "message": "我长期习惯先看结论。现在这个词是什么意思？",
+    "quote": "我长期习惯先看结论。",
+    "expected": true
+  }
+]

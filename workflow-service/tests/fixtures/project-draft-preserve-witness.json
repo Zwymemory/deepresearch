@@ -1,0 +1,22 @@
+{
+  "schema_version": "project-draft-preserve-witness/1",
+  "actor_text": "当前 RegisteredVerificationService.execute(String) 用 EvidenceJson.JSON.createParser 读取第一个 JSON 对象后调用 parser.nextToken()；若合法 JSON 后还有 null 或其他对象，nextToken() 返回非 null，立即抛出 IllegalArgumentException(\"VERIFICATION_SPEC_INVALID\")；若尾随内容是无效文本，解析异常也会被同一 catch 转为该错误，因此都在创建进程前被拒绝。回归测试 trailingJsonMustBeRejectedBeforeStartingAProcess 以 \"null\"、\"{}\"、\"garbage\" 三组尾随输入断言该异常，并断言临时目录为空。",
+  "actor_text_sha256": "67c7702a9fda2c72c25fa3f839242fad779b0a5ff994e1a06f84077c17d7a4d1",
+  "incorrect_curated_text": "`RegisteredVerificationService.execute(String)` 当前实现先创建解析器读取一个 JSON 树，随后检查解析器是否还有剩余 token：`spec=EvidenceJson.JSON.readTree(parser); if(parser.nextToken()!=null)throw new IllegalArgumentException(\"VERIFICATION_SPEC_INVALID\");`，任何异常也统一转为 `VERIFICATION_SPEC_INVALID`。因此合法 JSON 之后追加 `null`、另一个对象或 `garbage` 等无效文本时，`nextToken()` 会返回非空 token，请求在启动进程前即被拒绝；随后还有 `spec==null || !spec.isObject() || spec.size()!=2` 及 profile/strategy 白名单校验作为第二道防线。\n\n回归断言 `trailingJsonMustBeRejectedBeforeStartingAProcess` 以 `@ValueSource(strings={\"null\",\"{}\",\"garbage\"})` 参数化，对 `valid+\" \"+suffix` 断言抛出 `IllegalArgumentException` 且消息含 `VERIFICATION_SPEC_INVALID`，并断言临时目录中文件数为零，即拒绝发生在创建产物/启动进程之前。注意这是测试代码中的断言描述，本轮外层运行报告 6 条测试全部通过。",
+  "incorrect_curated_text_sha256": "0e50c5ad9c084b29dcc66f36a170a00852017b5f372a2bc1ceac1d3a9cfbc143",
+  "provenance": {
+    "case": "real-02b-topic-switch",
+    "actor_operation_key": "model:agent:decision-25-repair-1",
+    "curation_operation_key": "model:agent:curate-cd2065d8ebf1766bf7835266e80bf4d5",
+    "operations_sha256": "c2668eab73debf69095e8fc5f979774b2425cc1571412d5a7bc7711e59516e64",
+    "scope": "Text-copy regression only; no model efficacy or real workflow acceptance",
+    "frozen_inspect_binding_sha256": "88aa868714c1297601404dca369bacb818fea3a13cb428919b35909cf0bdd67d"
+  },
+  "inspect_binding": {
+    "schema_version": "code-workspace-binding/1",
+    "workspace_id": "deepresearch",
+    "registration_sha256": "fe0d4b62778cfbe179016e166db6aeb05fb3fe1847b1361c0741ac48d9c22b03",
+    "operation_contract": "project-operation/1",
+    "permission_mode": "inspect"
+  }
+}

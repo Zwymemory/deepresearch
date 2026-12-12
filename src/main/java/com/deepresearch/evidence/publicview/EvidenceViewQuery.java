@@ -40,6 +40,8 @@ public class EvidenceViewQuery {
     boolean obligationProof(Scope s,Map<String,Object> check,com.fasterxml.jackson.databind.JsonNode request,com.fasterxml.jackson.databind.JsonNode result) {
         var alignment=new com.deepresearch.workflow.AgentObligationContext(db);
         boolean current=com.deepresearch.evidence.ObligationVerification.current(request);
+        if(!alignment.checkPayloadAdmitted(s.run(),request,com.deepresearch.evidence.EvidenceJson.canonical(request))) return false;
+        if(com.deepresearch.evidence.EvidenceCapacity.PROTOCOL.equals(request.path("protocol_version").asText()) && !alignment.expandedEvidenceRequired(s.run())) return false;
         if(alignment.required(s.run()) && !current) return false;
         if(!current) return true;
         if(!"COMPLETED".equals(check.get("status"))) return true;

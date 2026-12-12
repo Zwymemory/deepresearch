@@ -1,6 +1,7 @@
 package com.deepresearch.workflow;
 
 import com.deepresearch.evidence.EvidenceAuthority;
+import com.deepresearch.evidence.EvidenceCapacity;
 import com.deepresearch.evidence.EvidenceException;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,7 +58,8 @@ public final class AgentResearchStateService {
             WHERE p.run_id=? AND a.project_id=? AND a.tenant_id=? AND a.owner_id=? ORDER BY p.investigation
             """,scope(g))) {
             String investigation=(String)row.get("investigation"),call=(String)row.get("current_call_id");
-            JsonNode body=parse((String)row.get("body"));
+            JsonNode receipt=parse((String)row.get("body"));
+            JsonNode body=EvidenceCapacity.toolBody(receipt);
             var latest=checks.stream().filter(c->investigation.equals(c.get("investigation")))
                 .max(Comparator.comparingInt(c->((Number)c.get("dispute_round")).intValue()));
             boolean completed="TOOL".equals(row.get("kind")) && "TOOL".equals(row.get("purpose"))
@@ -65,14 +67,16 @@ public final class AgentResearchStateService {
                 && !body.hasNonNull("error_code") && latest.isPresent();
             if(completed) {
                 var check=latest.get();JsonNode result=(JsonNode)check.get("result");
+                boolean wide=EvidenceCapacity.toolReference(receipt)
+                    && new AgentObligationContext(db).wideCheckPayloadRequired(g.runId());
                 completed="COMPLETED".equals(check.get("status")) && call.equals(check.get("call_id"))
                     && body.path("check_id").asText().equals(check.get("check_id"))
-                    && result!=null && result.path("records").isArray() && body.path("records").isArray()
-                    && canonical(result.path("records")).equals(canonical(body.path("records")));
+                    && EvidenceCapacity.matchesToolRecords(receipt,result,g.runId(),
+                        (String)check.get("check_id"),investigation,wide);
             }
             String state=completed?"completed":"RESERVED".equals(row.get("status"))?"pending":"failed";
             attempts.add(object("investigation_id",investigation,"call_id",call,"status",state,
-                "operation_status",row.get("status"),"receipt_sha256",sha(canonical(body)),
+                "operation_status",row.get("status"),"receipt_sha256",sha(canonical(receipt)),
                 "reason",completed?null:state.equals("pending")?"调查尚未完成":"调查失败或结果不确定"));
         }
         var requirements=db.queryForList("SELECT manifest::text AS manifest,declaration_key,declaration_attempt FROM agent_research_requirements WHERE run_id=?",g.runId());

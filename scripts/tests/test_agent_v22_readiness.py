@@ -288,7 +288,7 @@ class SchemaTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 built = built_fixture(directory, location)
                 self.assertEqual(
-                    len(native.candidate_schema_policy(built)["migrations"]), 26
+                    len(native.candidate_schema_policy(built)["migrations"]), 34
                 )
                 with zipfile.ZipFile(built["jar_path"], "a") as jar:
                     jar.writestr(
@@ -320,7 +320,7 @@ class SchemaTests(unittest.TestCase):
             policy = native.candidate_schema_policy(built)
             self.assertEqual(
                 [r["version"] for r in policy["migrations"]],
-                [str(v) for v in range(1, 27)],
+                [str(v) for v in range(1, 35)],
             )
             for key in ("build_sha", "source_manifest_sha256", "jar_sha256"):
                 broken = {**built, key: "0" * len(built[key])}
@@ -335,6 +335,26 @@ class SchemaTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "CONTENT_MISMATCH"):
                 native.candidate_schema_policy(built)
 
+    def test_only_complete_reviewed_histories_reach_the_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            policy = native.candidate_schema_policy(built_fixture(directory))
+        migrations = policy["migrations"]
+        for version in (22, 26, 27, 34):
+            with self.subTest(version=version):
+                native.validate_schema_history(migrations[:version])
+        for version in (21, 23, 28, 33):
+            with self.subTest(version=version), self.assertRaisesRegex(
+                ValueError, "ONLY_REVIEWED"
+            ):
+                native.verify_database_schema(None, {**policy, "migrations": migrations[:version]})
+        for version in range(27, 35):
+            altered = copy.deepcopy(policy)
+            altered["migrations"][version - 1]["script"] = f"V{version}__other.sql"
+            with self.subTest(version=version), self.assertRaisesRegex(
+                ValueError, f"SCHEMA_V{version}_"
+            ):
+                native.verify_database_schema(None, altered)
+
     def test_start_rejects_wrong_candidate_before_any_resource_or_http_operation(self):
         with (
             patch.object(prepare.subprocess, "run") as operation,
@@ -345,7 +365,7 @@ class SchemaTests(unittest.TestCase):
             operation.assert_not_called()
             api.assert_not_called()
 
-    def test_actual_schema_preflight_accepts_exact26_and_rejects_drift(self):
+    def test_actual_schema_preflight_accepts_exact34_and_rejects_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             policy = native.candidate_schema_policy(built_fixture(directory))
 
@@ -358,14 +378,14 @@ class SchemaTests(unittest.TestCase):
                         (r["version"], "SQL", r["script"], r["checksum"], True)
                         for r in policy["migrations"]
                     ]
-                    if self.defect == "21":
+                    if self.defect == "truncated":
                         self.rows.pop()
                     if self.defect == "missing":
                         self.rows.pop(5)
                     if self.defect == "checksum":
                         self.rows[-1] = (*self.rows[-1][:3], 0, True)
                     if self.defect == "future":
-                        self.rows.append(("23", "SQL", "V23__future.sql", 0, True))
+                        self.rows.append(("35", "SQL", "V35__future.sql", 0, True))
                 elif "pg_roles" in sql:
                     self.rows = [
                         (
@@ -420,10 +440,10 @@ class SchemaTests(unittest.TestCase):
 
         conn = Connection()
         self.assertEqual(
-            native.verify_database_schema(conn, policy)["migration_version"], 26
+            native.verify_database_schema(conn, policy)["migration_version"], 34
         )
         for defect in (
-            "21",
+            "truncated",
             "missing",
             "checksum",
             "future",

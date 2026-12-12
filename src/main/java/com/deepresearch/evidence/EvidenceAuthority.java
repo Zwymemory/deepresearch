@@ -11,6 +11,15 @@ public interface EvidenceAuthority {
     boolean active(Grant grant);
     default void assertCheckCallBinding(Grant grant,String fingerprint) { }
     default boolean obligationChecksRequired(Grant grant) { return false; }
+    /** Server-frozen policy, never selected by a candidate or model request. */
+    default boolean knowledgeContextRequired(Grant grant) { return false; }
+    /** Frozen by the server for new project runs, never a model-selectable limit. */
+    default boolean expandedEvidenceChecksRequired(Grant grant) { return false; }
+    default boolean wideCheckPayloadRequired(Grant grant) { return false; }
+    default JsonNode checkReplayMetadata(String authorization, EvidenceDtos.Identifiers ids,
+                                         String investigation, String checkId) { throw EvidenceException.denied(); }
+    /** New frozen project policy; a completed check needs new material before a supplement. */
+    default boolean materialSupplementRequired(Grant grant) { return false; }
     default JsonNode obligationContext(Grant grant,String manifest,List<EvidenceDtos.ClaimReference> refs) { throw EvidenceException.denied(); }
     Candidate candidate(Grant grant, String sourceId);
     /** Resolve the exact completed search receipt stored by read_source, never the newest hit. */
@@ -19,6 +28,10 @@ public interface EvidenceAuthority {
     default List<ReportGoal> reportGoals(Grant grant) { throw EvidenceException.denied(); }
     /** Current server-owned proof covering all research, including unbound and failed investigations. */
     default JsonNode reportState(Grant grant) { throw EvidenceException.denied(); }
+    /** Non-factual formatting, derived only from the current question and validated user memories. */
+    default JsonNode reportPresentation(Grant grant) { return AnswerPresentation.empty(); }
+    /** New server-frozen project runs keep the full proof separate from the bounded ledger view. */
+    default boolean separateProjectReportProof(Grant grant) { return false; }
     /** Joins B's database transaction: fence + complete the budgeted read_source receipt. */
     void commitRead(Grant grant, String sourceId, JsonNode evidence, String receiptId);
     /** Verify A's completed budgeted check call binds these exact request/response bytes. */
@@ -31,7 +44,12 @@ public interface EvidenceAuthority {
     record Grant(AuthPrincipal principal, String projectId, String runId, String taskId,
                  String callId, String claimToken) { }
     record Candidate(String sourceId, String kind, String url, String datasetId, String documentId,
-                     String chunkId, String title, String parentReceiptId) { }
+                     String chunkId, String title, String parentReceiptId,
+                     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String section) {
+        public Candidate(String sourceId,String kind,String url,String datasetId,String documentId,String chunkId,String title,String parentReceiptId) {
+            this(sourceId,kind,url,datasetId,documentId,chunkId,title,parentReceiptId,null);
+        }
+    }
     /** Trusted tool observation obtained by the port, never accepted from an HTTP/model body. */
     record Observation(String artifactId, String text, Instant observedAt) { }
     record PublicationReadPermit(String operationId, String completedSnapshotHash) { }

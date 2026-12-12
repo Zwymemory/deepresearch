@@ -8,7 +8,7 @@ import static com.deepresearch.evidence.EvidenceJson.*;
 /** CHECK3 semantic proposals are gated by native context and verified final read identity. */
 public final class ObligationVerification {
     private ObligationVerification() {}
-    public static boolean current(JsonNode request) {return "evidence-check/3".equals(request.path("protocol_version").asText());}
+    public static boolean current(JsonNode request) {return Set.of("evidence-check/3", EvidenceCapacity.PROTOCOL).contains(request.path("protocol_version").asText());}
     public static String gap(JsonNode request,JsonNode response,String claimId,String evidenceId) {
         if(!current(request)) return null;
         if(!"complete".equals(response.path("planning_alignment").path("status").asText())) return "Original question partition is incomplete, misclassified or unverified";

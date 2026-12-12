@@ -332,6 +332,8 @@ class ReceiptCachingToolClient:
 
 
 def arguments_for(task_tool: ToolName, query: str) -> dict[str, Any]:
+    if task_tool is ToolName.RUN_VERIFICATION:
+        return {"requestJson": query}
     if task_tool is ToolName.CALCULATOR:
         return {"expression": query}
     return {"query": query}

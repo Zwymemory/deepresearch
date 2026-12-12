@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 
 POLICY_VERSION = "deepseek-flash-2026-09-10/1"
 ENDPOINT = "https://api.deepseek.com/chat/completions"
@@ -17,6 +18,13 @@ MAX_REQUEST_BYTES = 131072
 MAX_RESPONSE_BYTES = 524288
 MAX_IDENTIFIER_LENGTH = 128
 MISSING = object()
+NATIVE_POLICY = "memory-reliability/8"
+NATIVE_POLICIES = frozenset({NATIVE_POLICY, "memory-reliability/9", "memory-reliability/10"})
+DIRECT_POLICY = "native-agent-flash-identity/1"
+DIRECT_BINDING_FIELDS = frozenset({
+    "provider_identity_policy", "provider_identity_role", "provider_identity",
+    "provider_identity_sha256", "provider_request_sha256", "provider_wire_sha256",
+})
 REASONS = frozenset(
     {
         "accepted_canonical",
@@ -191,3 +199,73 @@ class ModelIdentityRejected(RuntimeError):
         self.status_code = status_code
         self.input_tokens = measured_token(input_tokens)
         self.output_tokens = measured_token(output_tokens)
+
+
+def native_request_role(request):
+    """Only server request bindings select this policy; payload/model text cannot do so."""
+    binding = request.request_binding
+    if binding.get("memory_reliability_policy") not in NATIVE_POLICIES:
+        return None
+    if binding.get("instruction_policy") != "agent-obligation-instruction/4":
+        raise ValueError("Native identity instruction binding invalid")
+    roles = {
+        "AgentDecision": ("decision", "context_encoding", "shared-context-values/1"),
+        "ClaimDraftCuration": ("draft_curation", "draft_contract", "claim-draft-curation/1"),
+        "EvidenceCheck": (
+            "evidence_check", "factual_coverage_encoding", "claim-factual-coverage-map/1"
+        ),
+        "ProjectContextSummary": (
+            "context_summary", "summary_contract", "project-context-summary/1"
+        ),
+    }
+    role = roles.get(request.name)
+    if role is None or binding.get(role[1]) != role[2]:
+        raise ValueError("Native identity role binding invalid")
+    return role[0]
+
+
+def direct_identity_binding(request, prepared, data, *, response_endpoint):
+    """Return finite accepted identity metadata or a measured, fail-closed rejection."""
+    role = native_request_role(request)
+    if role is None:
+        return {}
+    try:
+        from .project_context_capacity import wire_limit
+
+        requested = decode_object(prepared.wire, wire_limit(request, MAX_REQUEST_BYTES)).get(
+            "model", MISSING
+        )
+    except Exception:
+        requested = MISSING
+    diagnostic = identity_diagnostic(
+        prepared.endpoint, requested, CANONICAL_MODEL, data,
+        forced_reason="response_redirect" if response_endpoint != ENDPOINT else None,
+    )
+    diagnostic["response_endpoint_matches"] = response_endpoint == ENDPOINT
+    diagnostic = safe_identity_diagnostic(diagnostic)
+    if diagnostic["decision"] != "accept":
+        input_tokens, output_tokens = measured_usage(data)
+        raise ModelIdentityRejected(diagnostic, input_tokens=input_tokens,
+                                    output_tokens=output_tokens)
+    encoded = json.dumps(diagnostic, sort_keys=True, ensure_ascii=False,
+                         separators=(",", ":"), allow_nan=False)
+    return {
+        "provider_identity_policy": DIRECT_POLICY, "provider_identity_role": role,
+        "provider_identity": encoded,
+        "provider_identity_sha256": hashlib.sha256(encoded.encode()).hexdigest(),
+        "provider_request_sha256": hashlib.sha256(prepared.identity).hexdigest(),
+        "provider_wire_sha256": hashlib.sha256(prepared.wire).hexdigest(),
+    }
+
+
+def checked_direct_identity_binding(request, prepared, result_binding):
+    """SETTLED replay must retain exact role, wire identity and accepted model metadata."""
+    if native_request_role(request) is None:
+        return {}
+    expected = direct_identity_binding(request, prepared, {"model": CANONICAL_MODEL},
+                                       response_endpoint=ENDPOINT)
+    if any(result_binding.get(key) != value for key, value in expected.items()):
+        diagnostic = identity_diagnostic(prepared.endpoint, CANONICAL_MODEL,
+                                         CANONICAL_MODEL, {})
+        raise ModelIdentityRejected(diagnostic)
+    return expected

@@ -197,12 +197,16 @@ class WorkflowRunner:
             }
             snapshot = await graph.aget_state(config)
             if isinstance(budget, AgentRunBudget):
+                from .long_term_memory import frozen as frozen_long_term
+                from .personal_memory import frozen_personal
                 from .progress_memory import frozen_learning, frozen_progress, frozen_recall
 
                 current = (
                     frozen_progress(run.context_snapshot),
                     frozen_recall(run.context_snapshot),
                     frozen_learning(run.context_snapshot),
+                    frozen_personal(run.context_snapshot),
+                    frozen_long_term(run.context_snapshot),
                 )
                 if (
                     snapshot.values
@@ -210,6 +214,8 @@ class WorkflowRunner:
                         frozen_progress(snapshot.values.get("context_snapshot", {})),
                         frozen_recall(snapshot.values.get("context_snapshot", {})),
                         frozen_learning(snapshot.values.get("context_snapshot", {})),
+                        frozen_personal(snapshot.values.get("context_snapshot", {})),
+                        frozen_long_term(snapshot.values.get("context_snapshot", {})),
                     )
                     != current
                 ):
@@ -292,12 +298,14 @@ class WorkflowRunner:
         """Apply process safety ceilings without replacing the persisted snapshot."""
 
         if isinstance(snapshot, AgentRunBudget):
+            model_ceiling = (self._settings.project_max_model_calls
+                             if snapshot.project_engineering else self._settings.max_model_calls)
+            tool_ceiling = (self._settings.project_max_tool_calls
+                            if snapshot.project_engineering else self._settings.max_tool_calls)
             return snapshot.model_copy(
                 update={
-                    "max_model_calls": min(
-                        snapshot.max_model_calls, self._settings.max_model_calls
-                    ),
-                    "max_tool_calls": min(snapshot.max_tool_calls, self._settings.max_tool_calls),
+                    "max_model_calls": min(snapshot.max_model_calls, model_ceiling),
+                    "max_tool_calls": min(snapshot.max_tool_calls, tool_ceiling),
                 }
             )
         return RunBudget(
@@ -509,7 +517,11 @@ class WorkflowRunner:
             content_state = cls._exception_attribute(chain, "content_state")
             tool_call_count = cls._exception_attribute(chain, "tool_call_count")
             validation_issue_codes = cls._exception_attribute(chain, "validation_issue_codes")
-            from .agent_diagnostics import safe_domain_code, safe_validation_stage
+            from .agent_diagnostics import (
+                safe_domain_code,
+                safe_internal_diagnostic,
+                safe_validation_stage,
+            )
 
             validation_stage = safe_validation_stage(
                 cls._exception_attribute(chain, "validation_stage")
@@ -520,6 +532,8 @@ class WorkflowRunner:
             from .agent_json import safe_json_diagnostic
 
             json_metadata = safe_json_diagnostic(cls._exception_attribute(chain, "json_diagnostic"))
+            internal_metadata = safe_internal_diagnostic(
+                cls._exception_attribute(chain, 'internal_diagnostic'))
             cause_chain = ">".join(cls._safe_log_scalar(type(item).__name__) for item in chain)
             logger.error(
                 "workflow execution failed run_id=%s error_code=%s operation=%s "
@@ -527,7 +541,8 @@ class WorkflowRunner:
                 "failure_type=%s cause_chain=%s provider_status=%s provider_code=%s "
                 "request_id=%s schema=%s parser_error_type=%s finish_reason=%s "
                 "content_state=%s tool_call_count=%s validation_issues=%s location=%s "
-                "validation_stage=%s domain_error_code=%s json_diagnostic=%s",
+                "validation_stage=%s domain_error_code=%s json_diagnostic=%s "
+                "internal_diagnostic=%s",
                 safe_run_id,
                 cls._safe_log_scalar(error_code),
                 cls._safe_log_scalar(operation),
@@ -552,6 +567,8 @@ class WorkflowRunner:
                 json.dumps(json_metadata, sort_keys=True, separators=(",", ":"))
                 if json_metadata is not None
                 else "none",
+                json.dumps(internal_metadata, sort_keys=True, separators=(',', ':'))
+                if internal_metadata is not None else 'none',
             )
         except Exception:
             # Diagnostic extraction must never prevent durable failure finalization.

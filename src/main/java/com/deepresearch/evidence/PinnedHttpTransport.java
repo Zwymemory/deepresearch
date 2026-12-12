@@ -19,7 +19,24 @@ import java.util.Map;
 public final class PinnedHttpTransport implements SafeWebReader.Transport {
     @Override public SafeWebReader.Response fetch(URI uri, List<InetAddress> addresses, Duration remaining, int maxBytes) throws Exception {
         long deadline = System.nanoTime() + remaining.toNanos();
-        InetAddress address = addresses.get(0);
+        Exception last = null;
+        for (int i=0; i<addresses.size(); i++) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            long left = deadline-System.nanoTime();
+            if (left<=0) throw new EvidenceException("SOURCE_TIMEOUT");
+            long slice = Math.max(1, left/(addresses.size()-i));
+            try { return fetchAddress(uri, addresses.get(i), System.nanoTime()+slice, maxBytes); }
+            catch (java.io.IOException transientFailure) { last=transientFailure; }
+            catch (EvidenceException transientFailure) {
+                if(!transientFailure.code().equals("SOURCE_TIMEOUT")) throw transientFailure;
+                last=transientFailure;
+            }
+        }
+        if (last!=null) throw last;
+        throw new EvidenceException("SOURCE_DNS_FAILED");
+    }
+
+    private SafeWebReader.Response fetchAddress(URI uri, InetAddress address, long deadline, int maxBytes) throws Exception {
         int port = "https".equals(uri.getScheme()) ? 443 : 80;
         Socket plain = new Socket();
         try {

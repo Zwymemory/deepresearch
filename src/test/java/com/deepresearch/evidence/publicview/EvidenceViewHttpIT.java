@@ -45,6 +45,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 })
 @ActiveProfiles("integration-test")
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext(
+    classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 class EvidenceViewHttpIT {
     @Container static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:pg16"))
             .withDatabaseName("deepresearch").withUsername("deepresearch").withPassword("deepresearch")
@@ -187,6 +189,11 @@ class EvidenceViewHttpIT {
         when(ragflow.datasets()).thenReturn(List.of("writer-dataset"));
         when(ragflow.chunk("writer-dataset", "writer-document", "writer-chunk"))
                 .thenReturn(object("id", "writer-chunk", "doc_id", "writer-document", "content", text));
+        when(ragflow.documentChunkPages(org.mockito.ArgumentMatchers.eq("writer-dataset"),
+                org.mockito.ArgumentMatchers.eq("writer-document"), org.mockito.ArgumentMatchers.anyLong()))
+                .thenReturn(List.of(object("doc",object("id","writer-document","dataset_id","writer-dataset","run","DONE"),
+                        "total",1,"chunks",List.of(object("id","writer-chunk","document_id","writer-document",
+                                "dataset_id","writer-dataset","available",true,"content",text,"positions",List.of())))));
         String search = writerTool(r, claim, "search");
         db.update("UPDATE agent_research_operation SET status='SETTLED',safe_result='{}',actual_usage='{}',settled_at=now() WHERE run_id=? AND operation_key=?", r.id, search);
         var searchResult = object("success", true, "tool", "kb_search", "evidence", List.of(object("evidenceId", "writer-source",
@@ -392,9 +399,37 @@ class EvidenceViewHttpIT {
         var before = databaseState(r); var first = get(r); var second = get(r);
         assertThat(first.status).withFailMessage(first.raw).isEqualTo(200); assertThat(second.raw).isEqualTo(first.raw);
         assertThat(first.body.path("publicationState").asText()).isEqualTo("FINALIZED_REPORT");
+        assertThat(first.body.at("/claims/0/comparisonKey").asText()).matches("[a-f0-9]{64}");
         assertThat(first.body.path("claims").get(0).path("publicationState").asText()).isEqualTo("IN_FINALIZED_REPORT");
         assertThat(first.raw).doesNotContain("UNPUBLISHED_PROSE_SECRET", "answer\""); assertThat(databaseState(r)).isEqualTo(before);
         verifyNoInteractions(ragflow, vectorStore);
+    }
+    @ParameterizedTest @ValueSource(strings={"none","claims","proof","projection","foreign-run"})
+    void separatedProjectProofIsReadableAndAnyTamperingStillFailsClosed(String corruption) throws Exception {
+        var r=run(); var f=fixture(r,List.of("supports"));
+        var items=List.of(object("claim",f.outcome.path("records").get(0),"decision",f.outcome.path("records").get(1)));
+        var proof=object("run_id",r.id,"approved",true,"answer","PRIVATE_REPORT_PROSE",
+                "answer_sha256",sha("PRIVATE_REPORT_PROSE"),"terminal_status","SUCCEEDED",
+                "report_status","complete","claims",items,"unfinished_goals",List.of());
+        var result=proof.deepCopy();result.set("citations",JSON.valueToTree(List.of("source-0")));
+        result.set("claims_projection",object("method","sealed-project-claims/1","sha256",sha(canonical(proof.path("claims"))),
+                "proof_sha256",sha(canonical(proof)),"claim_count",1));result.remove("claims");
+        var finalized=com.deepresearch.evidence.SealedReportClaims.restore(result,proof);
+        if(corruption.equals("claims"))((ObjectNode)proof.path("claims").get(0).path("claim")).put("text","TAMPERED");
+        if(corruption.equals("proof"))proof.set("unfinished_goals",JSON.valueToTree(List.of("HIDDEN_GAP")));
+        if(corruption.equals("projection"))((ObjectNode)result.path("claims_projection")).put("claim_count",0);
+        if(corruption.equals("foreign-run"))proof.put("run_id","foreign-run");
+        db.update("INSERT INTO agent_research_publication(run_id,call_id,request_hash,status,answer_hash,citations,result,proof,completed_at) VALUES (?,'publish-projected',?,'COMPLETED',?,?::jsonb,?::jsonb,?::jsonb,now())",
+                r.id,sha("projected"),sha("PRIVATE_REPORT_PROSE"),canonical(result.path("citations")),canonical(result),canonical(proof));
+        db.update("UPDATE agent_workflow_run SET status='SUCCEEDED',stage='SUCCEEDED',claim_token=NULL,lease_until=NULL,final_response=?::jsonb WHERE run_id=?",canonical(finalized),r.id);
+        var before=databaseState(r);var reply=get(r);
+        assertThat(reply.status).withFailMessage(reply.raw).isEqualTo(corruption.equals("none")?200:409);
+        if(corruption.equals("none")) {
+            assertThat(reply.body.path("publicationState").asText()).isEqualTo("FINALIZED_REPORT");
+            assertThat(reply.body.path("claims").get(0).path("publicationState").asText()).isEqualTo("IN_FINALIZED_REPORT");
+        } else assertThat(reply.body.path("errorCode").asText()).isEqualTo("EVIDENCE_VIEW_INTEGRITY_INVALID");
+        assertThat(reply.raw).doesNotContain("PRIVATE_REPORT_PROSE","TAMPERED","HIDDEN_GAP","UNRELATED_SNAPSHOT_SECRET");
+        assertThat(databaseState(r)).isEqualTo(before);verifyNoInteractions(ragflow,vectorStore);
     }
     @Test void anEmptyFinalizedInsufficientReportHasPublicationStateButNeverClaimsOrProse() throws Exception {
         var r = run();

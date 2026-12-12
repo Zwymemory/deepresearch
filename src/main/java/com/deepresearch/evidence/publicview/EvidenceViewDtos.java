@@ -21,7 +21,7 @@ public final class EvidenceViewDtos {
     public record Link(String evidenceId, int evidenceVersion, String relation, String disposition, Quote quote) { }
     public record Claim(Identity identity, String text, String kind, Applicability applicability,
                         String decisionStatus, String checkId, boolean latestRecordedRound,
-                        String publicationState, List<Link> evidenceLinks) { }
+                        String publicationState, List<Link> evidenceLinks, String comparisonKey) { }
     public record Dismissed(String evidenceId) { }
     public record Decision(Identity identity, String claimId, String decisionStatus, String policyVersion,
                            List<String> adoptedEvidenceIds, List<String> unresolvedEvidenceIds,

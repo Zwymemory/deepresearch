@@ -126,7 +126,7 @@ def segment_drafts(question, drafts):
     return result
 
 
-def declaration_drafts(question, receipt):
+def declaration_drafts(question, receipt, *, native_context=None):
     """Reconstruct canonical declarations from the actual settled wire + provenance.
 
     v1 saved receipt bytes/identity remain readable. Unknown versions do not downgrade.
@@ -162,10 +162,26 @@ def declaration_drafts(question, receipt):
         if wire.get("planner_contract") != bound_version:
             raise RequirementError("REQUIREMENT_PLANNER_VERSION_INVALID")
         try:
-            ObligationDecision.model_validate(wire)
+            validated_wire = wire
+            if 'project_operation_contract' in binding:
+                from .project_action import CONTRACT, decode, restore_legacy_query_order
+
+                if binding['project_operation_contract'] != CONTRACT:
+                    raise ValueError('Unknown project operation contract')
+                validated_wire = decode(wire, {'context_snapshot': native_context or {},
+                                               'requested_scopes': ['run_verification']})
+                wire = restore_legacy_query_order(wire, validated_wire, stored)
+                validated_wire = decode(wire, {'context_snapshot': native_context or {},
+                                               'requested_scopes': ['run_verification']})
+                if any(validated_wire.get(k) != stored.get(k) for k in ['action', 'tool', 'query']):
+                    raise ValueError('Project operation canonicalization differs')
+            ObligationDecision.model_validate(validated_wire)
         except (ValueError, TypeError):
             raise RequirementError("REQUIREMENT_SEGMENT_BINDING_INVALID") from None
         drafts = obligation_drafts(question, wire.get("obligations"), wire.get("constraints", []))
+        from .agent_requirement_text import literal_drafts
+
+        drafts = literal_drafts(question, drafts, binding, wire=wire)
         if canonical(drafts) != canonical(stored.get("requirements")):
             raise RequirementError("REQUIREMENT_SEGMENT_BINDING_INVALID")
         return drafts

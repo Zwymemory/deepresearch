@@ -49,6 +49,24 @@ class EvidenceServiceIT {
         final Map<String,JsonNode> models = new HashMap<>(); final List<String> assessments = new ArrayList<>();
         final RagflowClient ragflow = mock(RagflowClient.class); final EvidenceService service;
         boolean failCommit; boolean allowPublicationRead = true; int publicationSettlements;
+        boolean separateProof;
+        boolean expandedChecks;
+        boolean wideCheckPayload;
+        boolean obligationChecks;
+        boolean materialSupplements;
+        @Override public boolean materialSupplementRequired(Grant grant) { return materialSupplements; }
+        @Override public boolean expandedEvidenceChecksRequired(Grant grant) { return expandedChecks; }
+        @Override public boolean wideCheckPayloadRequired(Grant grant) { return wideCheckPayload; }
+        @Override public boolean obligationChecksRequired(Grant grant) { return expandedChecks || obligationChecks; }
+        @Override public JsonNode obligationContext(Grant grant,String manifest,List<EvidenceDtos.ClaimReference> refs) {
+            var spec=spec("The request limit is 10.","1.0");
+            var normalized=com.deepresearch.workflow.AgentCompletionService.normalize(JSON.valueToTree(spec));
+            return object("contract_version","agent-obligation-context/1","question","Synthetic limit question",
+                "manifest_sha256","a".repeat(64),"declaration_sha256","b".repeat(64),
+                "obligations",List.of(object("requirement_id","req-capacity","kind",spec.kind(),"applicability",normalized.path("applicability"))),
+                "constraints",List.of(),"claim_bindings",List.of(object("requirement_id","req-capacity","criterion_id","criterion-capacity","claim_index",0)));
+        }
+        @Override public boolean separateProjectReportProof(Grant grant) { return separateProof; }
         int publicationReadBudget = Integer.MAX_VALUE;
         String task = "task-main";
         List<ReportGoal> goals = List.of(verifiedGoal("task-main", "Synthetic limit question", "done"));
@@ -127,6 +145,9 @@ class EvidenceServiceIT {
             return service.read("test-service-token",new EvidenceDtos.ReadRequest(ids(call),identity));
         }
         EvidenceDtos.PreparedCheck prepare(List<EvidenceDtos.ClaimSpec> specs,List<JsonNode> evidence,int round,String parent,String call) {
+            if(expandedChecks || obligationChecks) return service.prepare("test-service-token",new EvidenceDtos.PrepareRequest(ids(call),specs,
+                evidence.stream().map(e->e.path("evidence_id").asText()).toList(),round,parent,null,
+                "agent-obligation-claims/1","a".repeat(64),List.of(new EvidenceDtos.ClaimReference("req-capacity","criterion-capacity"))));
             return service.prepare("test-service-token",new EvidenceDtos.PrepareRequest(ids(call),specs,evidence.stream().map(e->e.path("evidence_id").asText()).toList(),round,parent));
         }
         EvidenceDtos.RecordResult complete(EvidenceDtos.PreparedCheck prepared,JsonNode response,String call) {
@@ -183,6 +204,97 @@ class EvidenceServiceIT {
     }
     static List<String> statuses(EvidenceDtos.RecordResult result) { return result.records().stream().filter(r->r.path("record_type").asText().equals("DecisionRecord")).map(r->r.path("decision_status").asText()).toList(); }
 
+    static JsonNode alignedProposal(JsonNode request) {
+        var response=(ObjectNode)propose(request);
+        response.set("planning_alignment",object("status","complete","reason","Synthetic frozen plan alignment"));
+        response.path("claims").forEach(claim->{
+            ((ObjectNode)claim).put("answer_alignment","answers");
+            claim.path("relations").forEach(relation->((ObjectNode)relation).put("source_alignment","qualifies"));
+        });
+        return response;
+    }
+
+    @Test void materialSupplementsRejectSameBytesNewIdsButReplayAndNewReadMaterialPreserveCounterevidence() {
+        var h=new Harness(); h.obligationChecks=true; h.materialSupplements=true;
+        h.source("support","web","Document version: 1.0\nLimit: 10\n");
+        h.source("counter","web","Document version: 1.0\nLimit: 20\n");
+        h.source("duplicate","web","Document version: 1.0\nLimit: 10\n");
+        h.source("thirteen-tests","controlled_test","Document version: 1.0\nLimit: 10\nTests: 13 passed\n");
+        var support=h.read("support","material-read-support"); var counter=h.read("counter","material-read-counter");
+        var duplicate=h.read("duplicate","material-read-duplicate");
+        var tests=h.read("thirteen-tests","material-read-tests"); // Already read, not in this group's first CHECK.
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        var root=h.prepare(specs,List.of(support,counter),0,null,"material-root");
+        var completed=h.complete(root,alignedProposal(root.request()),"material-complete");
+        assertThat(statuses(completed)).containsExactly("contested");
+        assertThat(h.prepare(specs,List.of(support,counter),0,null,"material-root").requires_model()).isFalse();
+        assertThatThrownBy(()->h.prepare(specs,List.of(support,counter),1,root.check_id(),"material-repeat"))
+            .hasMessageContaining(EvidenceMaterial.ERROR);
+        assertThatThrownBy(()->h.prepare(specs,List.of(duplicate),1,root.check_id(),"material-new-id"))
+            .hasMessageContaining(EvidenceMaterial.ERROR);
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_check WHERE run_id=?",Integer.class,h.run)).isEqualTo(1);
+        var next=h.prepare(specs,List.of(tests),1,root.check_id(),"material-with-tests");
+        assertThat(next.required_evidence_ids()).containsExactlyInAnyOrder(support.path("evidence_id").asText(),
+            counter.path("evidence_id").asText(),tests.path("evidence_id").asText());
+        assertThat(next.request().path("prior_relations")).hasSize(2);
+        var result=h.complete(next,alignedProposal(next.request()),"material-complete-tests");
+        assertThat(result.records().stream().filter(r->r.path("record_type").asText().equals("Claim"))
+            .flatMap(r->{var links=new ArrayList<JsonNode>();r.path("evidence_links").forEach(links::add);return links.stream();})
+            .anyMatch(link->link.path("evidence_id").asText().equals(counter.path("evidence_id").asText())
+                && link.path("relation").asText().equals("refutes"))).isTrue();
+        assertThat(store.checks(h.current("inspect-material"))).hasSize(2);
+    }
+
+    @Test void materialSupplementAcceptsADeclaredVersionChangeButDoesNotEraseOldConflict() {
+        var h=new Harness(); h.obligationChecks=true; h.materialSupplements=true;
+        h.source("old-support","web","Document version: 1.0\nLimit: 10\n");
+        h.source("old-counter","web","Document version: 1.0\nLimit: 20\n");
+        h.source("new-version","web","Document version: 2.0\nLimit: 10\n");
+        var first=h.read("old-support","version-read-support"); var contrary=h.read("old-counter","version-read-counter");
+        var newer=h.read("new-version","version-read-new");
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        var root=h.prepare(specs,List.of(first,contrary),0,null,"version-material-root");
+        h.complete(root,alignedProposal(root.request()),"version-material-complete");
+        var next=h.prepare(specs,List.of(newer),1,root.check_id(),"version-material-supplement");
+        assertThat(next.required_evidence_ids()).hasSize(3).contains(contrary.path("evidence_id").asText());
+        assertThat(statuses(h.complete(next,alignedProposal(next.request()),"version-material-final"))).containsExactly("contested");
+    }
+
+    @Test void materialPolicyDoesNotOverrideOldRoundsCapacityOrExecutingParentFences() {
+        var h=new Harness(); h.obligationChecks=true;
+        h.source("a","web","Document version: 1.0\nLimit: 10\n");
+        h.source("b","web","Document version: 1.0\nLimit: 20\n");
+        var a=h.read("a","old-material-read-a"); var b=h.read("b","old-material-read-b");
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        var root=h.prepare(specs,List.of(a,b),0,null,"old-material-root");
+        h.materialSupplements=true;
+        assertThatThrownBy(()->h.prepare(specs,List.of(a,b),1,root.check_id(),"executing-material-parent"))
+            .hasMessageContaining("DISPUTE_PARENT_INVALID");
+        h.complete(root,alignedProposal(root.request()),"old-material-complete");
+        var additions=new ArrayList<JsonNode>();
+        for(int i=0;i<3;i++) { h.source("overflow-"+i,"web","Document version: 1.0\nLimit: 30\nExtra: "+i); additions.add(h.read("overflow-"+i,"overflow-material-read-"+i)); }
+        assertThatThrownBy(()->h.prepare(specs,additions,1,root.check_id(),"material-overflow"))
+            .hasMessageContaining("EVIDENCE_CAPACITY_EXCEEDED");
+        assertThatThrownBy(()->h.prepare(specs,List.of(a),1,root.check_id(),"material-hide-overflow"))
+            .hasMessageContaining("EVIDENCE_CAPACITY_EXCEEDED");
+        var legacy=new Harness(); legacy.source("a","web","Document version: 1.0\nLimit: 10\n");
+        var source=legacy.read("a","legacy-material-read");
+        var old=legacy.prepare(specs,List.of(source),0,null,"legacy-material-root");
+        legacy.complete(old,propose(old.request()),"legacy-material-complete");
+        assertThat(legacy.prepare(specs,List.of(source),1,old.check_id(),"legacy-material-next").requires_model()).isTrue();
+    }
+
+    @Test void unknownMetadataIsSnapshotScopedAndCompletedReadReplayRemainsImmutable() {
+        var h = new Harness(); h.source("fragment", "web", "F3: Write fencing.");
+        var original = h.read("fragment", "read-fragment");
+        assertThat(original.path("source").path("version").path("status").asText()).isEqualTo("unknown");
+        assertThat(original.path("source").path("version").path("reason").asText())
+                .contains("本次原文快照", "不证明整份文档");
+        h.bodies.put("fragment", "Document version: 2.0\nF3: Write fencing.");
+        h.onFetch = () -> { throw new AssertionError("Completed read must reuse its sealed snapshot"); };
+        assertThat(h.read("fragment", "read-fragment")).isEqualTo(original);
+    }
+
     @Test void omittedCounterevidenceDuplicateSupportAndModelRelabellingCannotResolveConflict() {
         var h = new Harness(); h.source("support", "web", "Version: 1.0\n\nLimit: 10"); h.source("counter", "web", "Version: 1.0\n\nLimit: 20");
         h.goals = List.of(new EvidenceAuthority.ReportGoal("task-main","Synthetic limit question","blocked"));
@@ -232,6 +344,138 @@ class EvidenceServiceIT {
         assertThat(state.path("gaps")).isNotEmpty();
         assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_check WHERE run_id=?", Integer.class, h.run)).isEqualTo(1);
         assertThat(h.service.report("test-service-token", new EvidenceDtos.ReportRequest(h.ids("report"))).path("report_status").asText()).isEqualTo("insufficient");
+    }
+
+    @Test void expandedEightSourcesKeepFifthContradictionAndNinthBlocksWithoutErasingHistory() {
+        var h=new Harness();h.expandedChecks=true;
+        var originals=new ArrayList<JsonNode>();
+        for(int i=0;i<9;i++) {
+            h.source("expanded-"+i,"web","Version: 1.0\n\nLimit: "+(i==4?"20":"10"));
+            originals.add(h.read("expanded-"+i,"read-"+i));
+        }
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        var prepared=h.prepare(specs,originals.subList(0,8),0,null,"expanded-root");
+        assertThat(prepared.request().path("protocol_version").asText()).isEqualTo("evidence-check/4");
+        assertThat(prepared.required_evidence_ids()).hasSize(8);
+        var response=(ObjectNode)propose(prepared.request());
+        response.set("planning_alignment",object("status","complete","reason","Synthetic protocol assessment"));
+        for(var claim:response.path("claims")) {
+            ((ObjectNode)claim).put("answer_alignment","answers");
+            for(var relation:claim.path("relations")) ((ObjectNode)relation).put("source_alignment","qualifies");
+        }
+        var omitted=response.deepCopy();
+        var missing=(com.fasterxml.jackson.databind.node.ArrayNode)omitted.path("claims").get(0).path("relations");
+        String fifth=originals.get(4).path("evidence_id").asText();
+        for(int i=missing.size()-1;i>=0;i--) if(fifth.equals(missing.get(i).path("evidence_id").asText())) missing.remove(i);
+        assertThatThrownBy(()->h.complete(prepared,omitted,"expanded-omitted-fifth"))
+            .hasMessageContaining("CHECK_RESPONSE_INVALID");
+        var result=h.complete(prepared,response,"expanded-complete");
+        assertThat(statuses(result)).containsExactly("contested");
+        var claim=result.records().stream().filter(r->"Claim".equals(r.path("record_type").asText())).findFirst().orElseThrow();
+        assertThat(claim.path("evidence_links")).hasSize(8);
+        assertThat(result.verification().path("protocol_version").asText()).isEqualTo("evidence-check/4");
+        assertThatThrownBy(()->h.prepare(specs,List.of(originals.get(8)),1,prepared.check_id(),"expanded-overflow"))
+            .hasMessageContaining("EVIDENCE_CAPACITY_EXCEEDED");
+        assertThatThrownBy(()->h.prepare(specs,List.of(originals.get(0)),1,prepared.check_id(),"omit-ninth"))
+            .hasMessageContaining("EVIDENCE_CAPACITY_EXCEEDED");
+        var investigation=h.service.investigation("test-service-token",new EvidenceDtos.InvestigationRequest(h.ids("state"),prepared.investigation_id()));
+        assertThat(investigation.path("required_evidence_ids")).hasSize(9);
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_check WHERE run_id=?",Integer.class,h.run)).isEqualTo(1);
+    }
+
+    @Test void obligationContractWithoutFrozenExpansionKeepsFourSourcesAndDurableFifthBlock() {
+        var bounded=new Harness();bounded.obligationChecks=true;
+        var originals=new ArrayList<JsonNode>();
+        for(int i=0;i<5;i++) {
+            bounded.source("old-obligation-"+i,"web","Version: 1.0\n\nLimit: 10\nOriginal "+i);
+            originals.add(bounded.read("old-obligation-"+i,"old-read-"+i));
+        }
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        assertThatThrownBy(()->bounded.prepare(specs,originals,0,null,"old-fifth"))
+            .hasMessageContaining("EVIDENCE_CAPACITY_EXCEEDED");
+        assertThatThrownBy(()->bounded.prepare(specs,originals.subList(0,4),0,null,"old-subset"))
+            .hasMessageContaining("EVIDENCE_CAPACITY_EXCEEDED");
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_check WHERE run_id=?",Integer.class,bounded.run)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_blocked_attempt WHERE run_id=?",Integer.class,bounded.run)).isEqualTo(2);
+        var four=new Harness();four.obligationChecks=true;
+        var fourOriginals=new ArrayList<JsonNode>();
+        for(int i=0;i<4;i++) {
+            four.source("old-four-"+i,"web","Version: 1.0\n\nLimit: 10\nOriginal "+i);
+            fourOriginals.add(four.read("old-four-"+i,"four-read-"+i));
+        }
+        assertThat(four.prepare(specs,fourOriginals,0,null,"old-four").request().path("protocol_version").asText())
+            .isEqualTo("evidence-check/3");
+    }
+
+    @Test void expandedEightOriginalsStillPersistTheUnchangedRequestByteBound() {
+        var h=new Harness();h.expandedChecks=true;
+        var originals=new ArrayList<JsonNode>();
+        for(int i=0;i<8;i++) {
+            h.source("large-expanded-"+i,"web","Version: 1.0\n\nLimit: 10\n"+"x".repeat(8000)+i);
+            originals.add(h.read("large-expanded-"+i,"large-read-"+i));
+        }
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        assertThatThrownBy(()->h.prepare(specs,originals,0,null,"expanded-large"))
+            .hasMessageContaining("CHECK_REQUEST_TOO_LARGE");
+        assertThatThrownBy(()->h.prepare(specs,originals.subList(0,1),0,null,"expanded-large-subset"))
+            .hasMessageContaining("CHECK_REQUEST_TOO_LARGE");
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_check WHERE run_id=?",Integer.class,h.run)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_blocked_attempt WHERE run_id=?",Integer.class,h.run)).isEqualTo(2);
+    }
+
+    @Test void wideFrozenCheckPreservesAllNativeOriginalsAndExpandedQuotes() {
+        var h=new Harness(); h.expandedChecks=true; h.wideCheckPayload=true;
+        var originals=new ArrayList<JsonNode>();
+        for(int i=0;i<8;i++) {
+            h.source("wide-"+i,"web","Version: 1.0\n\nLimit: 10\n"+"x".repeat(8200)+i);
+            originals.add(h.read("wide-"+i,"wide-read-"+i));
+        }
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        var prepared=h.prepare(specs,originals,0,null,"wide-prepare");
+        assertThat(prepared.request().path("protocol_version").asText()).isEqualTo(EvidenceCapacity.PROTOCOL);
+        assertThat(EvidenceCapacity.utf8Bytes(canonical(prepared.request()))).isBetween(65537,131072);
+        assertThat(prepared.request().path("evidence")).hasSize(8);
+        var response=(ObjectNode)alignedProposal(prepared.request());
+        var originalsById=new HashMap<String,JsonNode>();
+        originals.forEach(e -> originalsById.put(e.path("evidence_id").asText(),e));
+        response.path("claims").get(0).path("relations").forEach(relation -> {
+            String original=originalsById.get(relation.path("evidence_id").asText()).path("snapshot").path("text").asText();
+            ((ObjectNode)relation).set("quote",object("start",0,"end",original.codePointCount(0,original.length()),
+                    "text",original,"sha256",sha(original)));
+        });
+        assertThat(EvidenceCapacity.utf8Bytes(canonical(response))).isBetween(65537,131072);
+        h.wideCheckPayload=false;
+        assertThatThrownBy(()->h.complete(prepared,response,"wide-denied"))
+            .hasMessageContaining("CHECK_RESPONSE_TOO_LARGE");
+        h.wideCheckPayload=true;
+        var over=response.deepCopy();
+        over.put("pad", "x".repeat(131073-EvidenceCapacity.utf8Bytes(canonical(over))-9));
+        assertThat(EvidenceCapacity.utf8Bytes(canonical(over))).isEqualTo(131073);
+        assertThatThrownBy(()->h.complete(prepared,over,"wide-too-large"))
+            .hasMessageContaining("CHECK_RESPONSE_TOO_LARGE");
+        var outcome=h.complete(prepared,response,"wide-complete");
+        assertThat(outcome.verification().path("response")).isEqualTo(response);
+        assertThat(outcome.records().get(0).path("evidence_links")).hasSize(8);
+        assertThat(h.prepare(specs,originals,0,null,"wide-prepare").requires_model()).isFalse();
+        assertThat(h.service.packet("test-service-token",new EvidenceDtos.PacketRequest(
+                h.ids("wide-packet"),List.of(prepared.check_id()))).path("packet_id").isTextual()).isTrue();
+    }
+
+    @Test void wideCheckRequestStorageMeasuresPostgresJsonbUtf8BeforeInsert() {
+        String atCanonicalLimit=canonical(object("a","x".repeat(131064)));
+        assertThat(EvidenceCapacity.utf8Bytes(atCanonicalLimit)).isEqualTo(131072);
+        assertThat(store.fitsCheckRequestStorage(atCanonicalLimit)).isFalse();
+        assertThat(store.fitsCheckRequestStorage(canonical(object("a","x".repeat(131063))))).isTrue();
+        var h=new Harness(); h.expandedChecks=true; h.wideCheckPayload=true;
+        var originals=new ArrayList<JsonNode>();
+        for(int i=0;i<8;i++) {
+            h.source("over-wide-"+i,"web","Version: 1.0\n\nLimit: 10\n"+"🧪".repeat(4250)+i);
+            originals.add(h.read("over-wide-"+i,"wide-over-read-"+i));
+        }
+        var specs=List.of(spec("The request limit is 10.","1.0"));
+        assertThatThrownBy(()->h.prepare(specs,originals,0,null,"wide-over"))
+            .hasMessageContaining("CHECK_REQUEST_TOO_LARGE");
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence_check WHERE run_id=?",Integer.class,h.run)).isZero();
     }
 
     @Test void canonicalInvestigationIdentityRejectsReorderTaskCallParentAndRoundBypasses() {
@@ -590,6 +834,34 @@ class EvidenceServiceIT {
             assertThat(report.path("validation_receipts")).hasSize(count); assertThat(h.publicationSettlements).isEqualTo(count);
             for (var candidate : h.candidates.values()) verify(h.ragflow,times(2)).chunk(candidate.datasetId(),candidate.documentId(),candidate.chunkId());
         }
+    }
+    @Test void largeProjectProofRetainsEveryClaimAndOriginalWhileLegacyCapacityStaysFrozen() {
+        var h=new Harness();var originals=new ArrayList<JsonNode>();
+        for(int n=0;n<4;n++) {
+            String name="long-original-"+n;
+            h.source(name,"web","Version: 1.0\n\nLimit: 10 "+"证据片段".repeat(250));
+            originals.add(h.read(name,"read-"+n));
+        }
+        var specs=new ArrayList<EvidenceDtos.ClaimSpec>();
+        for(int n=0;n<4;n++)specs.add(spec("The request limit is 10 for partition "+n+".","1.0"));
+        var prepared=h.prepare(specs,originals,0,null,"large-check");
+        assertThat(statuses(h.complete(prepared,propose(prepared.request()),"complete-large")))
+                .containsExactly("supported","supported","supported","supported");
+        assertThatThrownBy(()->h.service.report("test-service-token",new EvidenceDtos.ReportRequest(h.ids("legacy"))))
+                .hasMessageContaining("REPORT_CAPACITY_EXCEEDED");
+        h.separateProof=true;
+        var report=h.service.report("test-service-token",new EvidenceDtos.ReportRequest(h.ids("project")));
+        assertThat(canonical(report).getBytes(StandardCharsets.UTF_8).length).isGreaterThan(120000).isLessThan(1048576);
+        assertThat(report.path("claims")).hasSize(4);
+        assertThat(report.path("citations")).hasSize(4);
+        for(var claim:report.path("claims")) {
+            assertThat(claim.path("citations")).hasSize(4);
+            for(var citation:claim.path("citations"))
+                assertThat(citation.path("quote").path("text").asText()).endsWith("证据片段".repeat(250));
+        }
+        h.separateProof=false;
+        assertThatThrownBy(()->h.service.report("test-service-token",new EvidenceDtos.ReportRequest(h.ids("legacy-again"))))
+                .hasMessageContaining("REPORT_CAPACITY_EXCEEDED");
     }
     @Test void reportBudgetDenialCannotApproveSupportedSubsetOrEraseOtherInvestigation() {
         var h = new Harness(); var originals = managedOriginals(h,5); completeTwoManagedInvestigations(h,originals);

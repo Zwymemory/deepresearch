@@ -66,6 +66,21 @@ public class WebSearchTool implements Tool {
     }
 
     public CitationAwareToolOutput executeChecked(String input) {
+            String value=input==null?"":input.trim();
+            if(value.startsWith("https://") || value.startsWith("http://")) {
+                // Register a supplied/known URL, not a fabricated search hit. No
+                // facts are claimed here; read_source still performs DNS, address,
+                // redirect and original-content checks under the current run.
+                String base=value.split("#",2)[0];
+                try {com.deepresearch.evidence.SafeWebReader.validateUri(java.net.URI.create(base));}
+                catch(RuntimeException invalid){throw new SearchFailure("INVALID_ARGUMENT");}
+                String section=value.contains("#")?value.substring(value.indexOf('#')+1):"";
+                if(!section.isEmpty() && !section.matches("[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}"))throw new SearchFailure("INVALID_ARGUMENT");
+                String note="直接提交的URL候选，尚未读取，不是搜索摘要或事实证据。"
+                        +(section.isEmpty()?"":"链接中的章节标识："+section);
+                return new CitationAwareToolOutput(ToolOutputSanitizer.markUntrusted("web-url-candidate",
+                        "[来源1] 待打开网页（URL候选）\nURL: "+base+"\n摘要: "+note),List.of(base));
+            }
             var outcome = searchClient.searchChecked(input == null ? null : input.trim(), topK);
             if (!"OK".equals(outcome.code())) throw new SearchFailure(outcome.code());
             List<SearchHit> hits = outcome.hits();

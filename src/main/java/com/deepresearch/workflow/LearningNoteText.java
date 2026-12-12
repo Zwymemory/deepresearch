@@ -16,6 +16,22 @@ final class LearningNoteText {
             || (question.length()<55 && question.matches("(?s)^(那|这个|这里|所以|为什么|能再|再解释|请继续|继续).*"));
     }
     static boolean exercise(String text) { return text.matches("(?s).*(练习|题目|小问|习题|exercise).*" ); }
+    /** Preserve the middle of a long report when the referenced exercise lives there. */
+    static String exerciseWindow(String answer,int codePoints) {
+        int start=-1;
+        // Prefer actual section headings over introductions such as "最后给一道练习".
+        for(String pattern:List.of("(?im)^\\s{0,8}#{1,6}\\s*[^\\n]{0,40}?(?:练习|习题|题目|exercise)[^\\n]*",
+                "(?im)^\\s{0,8}(?:\\*\\*)?(?:[一二三四五六七八九十0-9]+[、.)]\\s*)?(?:合成)?(?:练习|习题|题目|exercise)[^\\n]*",
+                "(?im)^.{0,40}?(?:练习|习题|题目|exercise)[^\\n]*")) {
+            var marker=Pattern.compile(pattern).matcher(answer);
+            if(marker.find()) {start=marker.start();break;}
+        }
+        if(start<0) return null;
+        int count=Math.min(codePoints,answer.codePointCount(start,answer.length()));
+        int end=answer.offsetByCodePoints(start,count);
+        return (start>0?"[此前内容已省略；以下为原题附近原文]\n":"")+answer.substring(start,end)
+                +(end<answer.length()?"\n[之后内容已省略；不可推测省略部分]":"");
+    }
     static Set<String> terms(String text) {
         String clean=text.toLowerCase(Locale.ROOT).replaceAll("https?://\\S+", " ");
         // Remove instruction boilerplate before Chinese bigrams are formed, including cross-word pairs.
