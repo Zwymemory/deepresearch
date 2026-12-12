@@ -74,6 +74,20 @@ class ConversationRouterTest {
         verify(scorer, times(3)).score(text);
     }
 
+    @Test void anImplicitSecondClauseCanBeReviewedLocallyButNeverBroadensHostedScope() {
+        String message = "不要直接报名。下周的班还有名额吗？";
+        assertThat(router.decide(request(message, "jev")).reason()).isEqualTo("protected_text");
+        assertThat(router.decide(request("翻译“上周的班。还有名额吗？”", "mlx")).reason()).isEqualTo("protected_text");
+        assertThat(router.decide(request("上次讨论的内容", "mlx")).reason()).isEqualTo("history");
+        verifyNoInteractions(scorer);
+        when(scorer.provider()).thenReturn("mlx");
+        when(scorer.score(message)).thenReturn(new IntentScorer.Score("ok", 0.98, "local", null, null, 1));
+        var result = router.decide(request(message, "mlx"));
+        assertThat(result.action()).isEqualTo(HANDOFF);
+        assertThat(result.reviewedRule()).isEqualTo("protected_text");
+        verify(scorer).score(message);
+    }
+
     @Test void aClientOptingIntoLocalScoringCanNeverTriggerTheHostedProvider() {
         when(scorer.provider()).thenReturn("jev");
         var decision = router.decide(request("比较两种做法", "mlx"));

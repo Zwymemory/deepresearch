@@ -68,7 +68,9 @@ final class ConversationRouter {
             // and all other first-pass decisions remain final.
             if (!("history".equals(first.reason()) || "protected_text".equals(first.reason()))
                     || request.recallSessionId() != null || provider == null || "rules".equals(provider)
-                    || message.codePointCount(0, message.length()) > 512 || !MixedLookup.needsReview(message)) return first;
+                    || message.codePointCount(0, message.length()) > 512) return first;
+            boolean localReview = "mlx".equals(provider) && MixedLookup.hasIndependentClause(message);
+            if (!localReview && !MixedLookup.needsReview(message)) return first;
             reviewed = first.reason();
         }
         // The client still selects exactly one scorer for this turn. Never silently escalate.

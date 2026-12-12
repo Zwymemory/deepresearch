@@ -26,6 +26,22 @@ final class MixedLookup {
             + "文档|原文|手册|档案|报告|数据|记录|日志|清单|订单|工单|文件|表格|报表|来源|原始|"
             + "今[年月天]|本[周月年]|近期|最近|目前|最新|现行|实时|现在|刚刚|公布|发布|更新|生效");
 
+    // Local-only ablation: an independent clause can imply a need for new material
+    // without the verb or object being in a fixed vocabulary. A quoted example
+    // cannot supply the second clause. Never apply this broader path to hosted calls.
+    static boolean hasIndependentClause(String message) {
+        int parts = 0;
+        boolean candidate = false;
+        for (String clause : BOUNDARY.split(EXAMPLES.matcher(message).replaceAll(" "))) {
+            clause = clause.strip();
+            if (clause.isEmpty()) continue;
+            parts++;
+            if (clause.codePointCount(0, clause.length()) >= 4 && !NEGATED.matcher(clause).find()
+                    && !EXISTING.matcher(clause).find()) candidate = true;
+        }
+        return parts >= 2 && candidate;
+    }
+
     static boolean needsReview(String message) {
         for (String clause : BOUNDARY.split(EXAMPLES.matcher(message).replaceAll("，"))) {
             clause = clause.strip();
