@@ -9,6 +9,7 @@ interface Routing {
   provider: Provider;
   action: "HANDOFF" | "CONVERSE" | "CLARIFY";
   reason: string;
+  reviewedRule?: "history" | "protected_text" | null;
   score: Score | null;
 }
 export interface Turn {

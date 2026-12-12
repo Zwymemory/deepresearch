@@ -13,9 +13,9 @@ const sessionId = "conv-A";
 const samples = [
   { provider: "rules", message: "帮我解释一下什么是任务幂等。", status: "completed", route: "chat",
     action: "CONVERSE", reason: "conversation_rule", answer: "模拟答复：同一请求重复执行，结果保持一致。" },
-  { provider: "mlx", message: "那它跟上一条提到的那个是同一回事吗？", status: "clarification_required", route: "followup",
+  { provider: "mlx", message: "上次讨论过这个问题，能再核实现在的情况吗？", reviewedRule: "history", status: "clarification_required", route: "followup",
     action: "CLARIFY", reason: "uncertain", answer: "模拟澄清：你想比较的是任务重试还是事件重放？" },
-  { provider: "jev", message: "请查知识库里新版本的重试规则，列出修改日期与依据。", status: "research_required", route: "research",
+  { provider: "jev", message: "不用查公开网页，请查知识库里新版本的重试规则，列出修改日期与依据。", reviewedRule: "protected_text", status: "research_required", route: "research",
     action: "HANDOFF", reason: "additional_evidence", answer: "模拟交接：需要查阅新版资料，尚未创建研究任务。" },
 ];
 const button = (page, name) => page.getByRole("button", { name });
@@ -73,7 +73,7 @@ async function session(browser, mode, width) {
     const score = provider === "rules" ? null : { probability: provider === "jev" ? 0.99 : 0.5, state: "ok",
       model: provider === "jev" ? "jev-latest" : "mlx-local", inputTokens: 55, outputTokens: 1, elapsedMs: 140 };
     return route.fulfill({ json: { sessionId, message, status, route: destination, answer,
-      context: { routing: { schemaVersion: "conversation-routing/1", action, reason, provider, score } },
+      context: { routing: { schemaVersion: "conversation-routing/1", action, reason, provider, score, reviewedRule: sample.reviewedRule } },
       usage: { modelCalls: action === "CONVERSE" ? 1 : 0 } } });
   });
   const finish = async () => {
@@ -90,7 +90,26 @@ async function demo(browser, width) {
   await page.goto(APP.href + "?state=intent");
   const picker = page.getByRole("combobox", { name: "选择样本" });
   const mistakes = page.getByRole("checkbox", { name: /只看错例/ });
+  const reviewed = page.getByRole("checkbox", { name: /只看复核/ });
+  const firstRound = button(page, "首轮 40 题");
+  const blind = button(page, "新题盲测");
+  const totals = page.getByRole("group", { name: "全组统计" });
+  const result = page.getByRole("article");
+  async function comparisonVisible() {
+    await totals.getByText(/^原策略答对/).waitFor();
+    await totals.getByText(/^改进策略答对/).waitFor();
+    await result.locator("h2").waitFor();
+    const fields = result.getByRole("group", { name: "分类对照" });
+    await fields.getByText(/^预期分类/).waitFor();
+    await fields.getByText(/^原策略/).waitFor();
+    await fields.getByText(/^改进策略/).waitFor();
+    await fields.getByText(/^LoRA 单独分类/).waitFor();
+    await fields.getByText(/补查资料分数 \d+\.\d{4}/).waitFor();
+    await result.getByText(/已复核「|未触发规则复核/).waitFor();
+  }
   await picker.waitFor();
+  assert.equal(await firstRound.getAttribute("aria-pressed"), "true");
+  await comparisonVisible();
   const options = picker.locator("option");
   const all = await options.allTextContents();
   assert.equal(all.length, 40);
@@ -105,11 +124,31 @@ async function demo(browser, width) {
   const index = await picker.evaluate((el) => el.selectedIndex === 7 ? 0 : 7);
   await picker.selectOption({ index });
   assert.notEqual(await picker.inputValue(), before);
-  const result = page.getByRole("article");
   assert.equal(await result.locator("h2").textContent(), wrong[index].replace(/^\d+\s+/, ""));
   assert.match(await result.innerText(), /与标注不符/);
   await fit(page);
   await mistakes.uncheck();
+  assert.deepEqual(await options.allTextContents(), all);
+  await reviewed.check();
+  await mistakes.check();
+  assert.deepEqual((await options.allTextContents()).map(s => s.slice(0, 3)), ["003","005","026","029","036","040"]);
+  await mistakes.uncheck();
+  if (await options.count()) await result.getByText(/已复核「/).waitFor();
+  else await page.getByText(/没有符合条件的样本/).waitFor();
+  // The blind set is independent. Only check controls and structure, with no
+  // assumptions about its examples, sample count, outcomes or model scores.
+  await blind.click();
+  assert.equal(await blind.getAttribute("aria-pressed"), "true");
+  assert(!await mistakes.isChecked() && !await reviewed.isChecked());
+  await comparisonVisible();
+  await fit(page);
+  const confirm = button(page, "独立确认");
+  await confirm.click();
+  assert.equal(await confirm.getAttribute("aria-pressed"), "true");
+  assert.equal(await options.count(), 80);
+  await comparisonVisible();
+  await fit(page);
+  await firstRound.click();
   assert.deepEqual(await options.allTextContents(), all);
   await finish();
 }
@@ -174,9 +213,11 @@ async function live(browser, width) {
     if (sample.status === "clarification_required") {
       assert.equal(await question.inputValue(), sample.message, "Retain the original question for clarification");
       assert(await question.isEditable());
+      await page.getByRole("article").getByText(/发现可能独立的请求，已复核「优先回查对话」/).waitFor();
     }
     if (sample.provider === "jev") {
       assert.match(await page.getByRole("article").innerText(), /TypeSafe Jev.*0\.9900.*140 ms.*55 tokens/);
+      await page.getByRole("article").getByText(/发现可能独立的请求，已复核「含引述、否定或范围限制」/).waitFor();
       assert(!await page.getByRole("checkbox", { name: /同意发送本条问题给 TypeSafe/ }).isChecked());
     }
     await fit(page);
