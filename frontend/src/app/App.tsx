@@ -137,7 +137,16 @@ export function App() {
   };
   const [demoRecent, setDemoRecent] = useState<Array<RecentItem & { run: RunState }>>([]);
   const [disagreementIndex, setDisagreementIndex] = useState(init.disagreement ?? 0);
-  const [prefill, setPrefill] = useState<{ key: number; question: string }>({ key: 0, question: "" });
+  // Both the report retry seed and all local composer state belong to one identity.
+  const [prefill, setPrefill] = useState<{ scope: string; question: string } | null>(null);
+  const [conversationPending, setConversationPending] = useState(false);
+  const guardNavigation = (navigate: () => void) => {
+    if (conversationPending) {
+      notify("对话结果尚未确认。请等待回复，或先处理重试选项。", "warning");
+      return;
+    }
+    navigate();
+  };
   const trigger = useRef<string | null>(null);
   // Where the question sat in the composer at submit time; consumed once by the running view.
   const [stageOrigin, setStageOrigin] = useState<{ left: number; top: number } | null>(null);
@@ -323,7 +332,7 @@ export function App() {
   const retryQuestion = () => {
     const question = run?.question ?? "";
     goHome();
-    setPrefill((p) => ({ key: p.key + 1, question }));
+    setPrefill({ scope: pairScope, question });
   };
 
   const followUp = (question: string) => {
@@ -424,8 +433,9 @@ export function App() {
       <Tooltip.Provider>
         <a className="skip-link" href="#main">跳到主要内容</a>
         <div className="app">
-          <TopBar theme={theme} mode={appMode} connection={live.connection} identityLabel={identityLabel} onToggleTheme={toggle} onHome={goHome}
-            onOpenRecent={() => setDialog("recent")} onOpenNotebook={openArchive} archiveActive={view === "archive"} onOpenIdentity={() => setDialog("identity")} onExitDemo={exitDemo} />
+          <TopBar theme={theme} mode={appMode} connection={live.connection} identityLabel={identityLabel} onToggleTheme={toggle} onHome={() => guardNavigation(goHome)}
+            onOpenRecent={() => guardNavigation(() => setDialog("recent"))} onOpenNotebook={() => guardNavigation(openArchive)} archiveActive={view === "archive"}
+            onOpenIdentity={() => guardNavigation(() => setDialog("identity"))} onExitDemo={exitDemo} />
           <AnimatePresence mode="wait" initial={false}>
             <motion.main key={view + (liveBlocked ? "-blocked" : "")} id="main" className="page" tabIndex={-1}
               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
@@ -446,7 +456,9 @@ export function App() {
                 </section>
               ) : null}
               {!liveBlocked && (view === "entry" || (!hasRun && view !== "archive")) ? (
-                <EntryView key={prefill.key} appMode={appMode} onStart={start} onExample={enterDemo} initialQuestion={prefill.question}
+                <EntryView key={pairScope} appMode={appMode} onStart={start} onExample={enterDemo}
+                  initialQuestion={prefill?.scope === pairScope ? prefill.question : ""}
+                  conversation={demoMode ? undefined : { ctx: live.ctx, connect: () => setDialog("identity"), onPendingChange: setConversationPending }}
                   onOpenArchive={openArchive} onOpenRecent={() => setDialog("recent")} recentCount={recentItems.length}
                   continuation={activeContinuation} onClearContinuation={() => { setContinuation(null); live.clearRejection(); }}
                   rejection={demoMode ? null : live.rejection}
@@ -524,7 +536,14 @@ export function App() {
         <SourcesDialog demo={demoMode} open={dialog === "sources"} onOpenChange={(o) => setDialog(o ? "sources" : null)} citations={citations}
           onInspect={(n) => { setDialog(null); window.setTimeout(() => openCitation(n, null), 0); }} />
         <IdentityDialog open={dialog === "identity"} onOpenChange={(o) => setDialog(o ? "identity" : null)} mode={appMode}
-          identity={live.identity} onApply={(next) => { const error = live.applyIdentity(next); if (!error) notify("身份已更新；已清除旧身份的缓存内容", "success"); return error; }}
+          identity={live.identity} onApply={(next) => {
+            const error = live.applyIdentity(next);
+            if (!error) {
+              setPrefill(null);
+              notify("身份已更新，已清除旧身份的缓存内容", "success");
+            }
+            return error;
+          }}
           onDevToken={live.devToken} />
         <RecentDialog open={dialog === "recent"} onOpenChange={(o) => setDialog(o ? "recent" : null)} items={recentItems} demo={demoMode}
           onOpen={(item) => {

@@ -1,0 +1,28 @@
+.intent-lab {
+  width: min(912px, 100%); margin: 0 auto; padding: clamp(22px,4vw,56px) clamp(12px,3.2vw,36px) 60px;
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; color: var(--ink); line-height: 1.65; overflow-wrap: anywhere;
+}
+.intent-lab h1 { font-size: clamp(26px,3.5vw,40px); font-weight: 650; line-height: 1.2; letter-spacing: -.025em; }
+.intent-lab h2 { font-size: clamp(18px,2vw,23px); line-height: 1.6; font-weight: 600; }
+.intent-lab .link-btn, .intent-lab .btn { justify-self: start; }
+.intent-lab .btn { white-space: normal; height: auto; min-height: 38px; }
+.intent-totals, .intent-path { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; border-block: 1px solid var(--line-strong); padding-block: 16px; }
+.intent-totals span, .intent-path span { color: var(--ink-3); font-size: 13px; display: grid; gap: 4px; }
+.intent-totals strong { font: 600 clamp(18px,2.5vw,25px) var(--font-mono); color: var(--accent-ink); }
+.intent-path b { font-size: 16px; color: var(--ink); }
+.intent-lab select, .intent-lab textarea {
+  display: block; width: 100%; min-width: 0; padding: 11px; border: 1px solid var(--line-strong);
+  background: var(--paper); border-radius: var(--radius-md); font-size: 15px; color: var(--ink); text-overflow: ellipsis;
+}
+.intent-lab textarea { resize: vertical; }
+.intent-chooser { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; align-items: end; }
+.intent-chooser label { min-width: 0; color: var(--ink-2); font-size: 14px; }
+.intent-chooser label:last-child { padding-bottom: 10px; }
+.intent-result, .intent-form { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.intent-result { background: var(--paper); padding: clamp(16px,3.5vw,30px); border: 1px solid var(--rule); border-left: 4px solid var(--accent); }
+@media (max-width: 590px) {
+  .intent-totals, .intent-path { grid-template-columns: 1fr 1fr; }
+  .intent-chooser { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .intent-totals span { font-size: 12px; }
+  .intent-totals strong { font-size: 16px; }
+}

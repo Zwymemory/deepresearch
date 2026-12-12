@@ -6,6 +6,8 @@ import { DEMO_QUESTION } from "../../demo/fixtures";
 import type { AppMode } from "../shell/TopBar";
 import type { Continuation } from "../../domain/researchMemory";
 import type { MemoryRejection } from "../../live/useLiveResearch";
+import type { ApiContext } from "../../api/endpoints";
+import { ConversationPanel, IntentReplay } from "./IntentPanel";
 
 /** History shown as history: the saved record, not part of this round's question. */
 function SourceProject({ continuation, onClear }: { continuation: Continuation; onClear: () => void }) {
@@ -82,8 +84,9 @@ function FolioStack() {
 }
 
 export function EntryView({ appMode, onStart, onExample, onOpenArchive, onOpenRecent, recentCount, busy = false, webConfigured = null, initialQuestion = "", unknown = null, blocking = null,
-  continuation = null, onClearContinuation, rejection = null }: {
+  continuation = null, onClearContinuation, rejection = null, conversation }: {
   appMode: AppMode;
+  conversation?: { ctx: ApiContext; connect: () => void; onPendingChange: (pending: boolean) => void };
   /** Loaded project/session pair chosen with "Continue research"; absent for ordinary research. */
   continuation?: Continuation | null;
   onClearContinuation?: () => void;
@@ -103,6 +106,8 @@ export function EntryView({ appMode, onStart, onExample, onOpenArchive, onOpenRe
   blocking?: string | null;
 }) {
   const [question, setQuestion] = useState(initialQuestion);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [replayOpen, setReplayOpen] = useState(() => new URLSearchParams(window.location.search).get("state") === "intent");
   const [scope, setScope] = useState<Scope>("mixed");
   const [calculator, setCalculator] = useState(true);
   const [chosenMode, setMode] = useState<ExecutionMode>("workflow");
@@ -153,12 +158,29 @@ export function EntryView({ appMode, onStart, onExample, onOpenArchive, onOpenRe
   const scopeDisabled = mode === "legacy" || locked;
   const webNote = appMode === "live" && webConfigured === false ? "（未配置）" : "";
 
+  if (appMode === "demo" && replayOpen) return <IntentReplay back={() => setReplayOpen(false)} />;
+  if (chatOpen && conversation && !continuation && !unknown) return <ConversationPanel
+    ctx={conversation.ctx} initial={question} connect={conversation.connect} onPendingChange={conversation.onPendingChange}
+    back={(message) => {
+      if (message) {
+        setQuestion(message); setMode("agent"); setScope("kb"); setCalculator(false); setRecall(false);
+        setSessionId(""); setError("");
+      }
+      setChatOpen(false);
+      window.scrollTo({top: 0});
+      window.requestAnimationFrame(() => field.current?.focus({preventScroll: true}));
+    }} />;
+
   return (
     <section className="entry" aria-labelledby="entry-title">
       <div className="entry-inner">
         <p className="eyebrow entry-eyebrow">RESEARCH CONSOLE · 研究工作台</p>
         <h1 id="entry-title" className="entry-title">你想弄清楚什么？</h1>
         <p className="entry-intro">提出一个问题。研究助手会检索、核验并整理成可以逐条追溯来源的报告；证据不足时会说明缺口，而不是补全答案。</p>
+        {!continuation && <div className="flex flex-wrap items-center gap-3" style={{marginTop: 16}}>
+          {conversation && <button type="button" className="btn btn-quiet btn-sm" disabled={locked} onClick={() => setChatOpen(true)}>先聊一轮</button>}
+          <a className="link-btn" href="?state=intent" target="_blank" rel="noopener noreferrer">意图分流 · 离线回放 <Icon name="arrowUpRight" size={15} /></a>
+        </div>}
 
         {blocking ? <p className="limits" role="alert" style={{ marginTop: 20 }}><strong>暂不可用：</strong>{blocking}</p> : null}
         {continuation && onClearContinuation ? <SourceProject continuation={continuation} onClear={onClearContinuation} /> : null}
@@ -172,9 +194,10 @@ export function EntryView({ appMode, onStart, onExample, onOpenArchive, onOpenRe
           </div>
         ) : null}
 
+        {conversation && !conversation.ctx.token && <p className="note">请先连接身份再填写问题。连接或切换身份时会清空当前草稿。</p>}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }} aria-busy={busy}>
           <label htmlFor="question" className="sr-only">{continuation ? "本轮研究问题" : "研究问题"}</label>
-          <textarea id="question" ref={field} className="question-field" rows={3} maxLength={4000} value={question} disabled={locked}
+          <textarea id="question" ref={field} className="question-field" rows={3} maxLength={4000} value={question} disabled={locked} autoComplete="off"
             placeholder={continuation ? "本轮研究问题，例如：接着做，先推进尚未完成的部分。" : "例如：本项目如何在崩溃和断线后继续研究，而不重复创建任务？"}
             aria-describedby={error ? "question-error" : "question-hint"} aria-invalid={!!error}
             onChange={(e) => { setQuestion(e.target.value); if (error) setError(""); }} onKeyDown={onKey} />
