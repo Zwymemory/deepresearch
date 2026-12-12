@@ -37,6 +37,7 @@ jobs:
           python -B tools/intent/mlx/verify.py
           python -B tools/intent/mlx/audit_models.py
           python -B tools/intent/ollama_baseline.py
+          python -B tools/intent/compare_metrics.py
           python -B -m unittest discover -s tools/intent -p 'test_*.py'
           python -B -m unittest discover -s tools/intent/mlx -p 'test_*.py'
       - name: Install workflow dependencies for native acceptance audit tests

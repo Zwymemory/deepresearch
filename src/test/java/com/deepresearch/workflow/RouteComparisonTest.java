@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,13 +21,21 @@ import static org.mockito.Mockito.*;
 class RouteComparisonTest {
     private static final Path DATA = Path.of("tools/intent/data");
     private static final Path DEMO = Path.of("frontend/src/demo");
+    private static final Map<String, String> FILES = Map.of(
+            "audit", "audit.jsonl", "blind", "holdout-v2.jsonl", "confirm", "confirm-v3.jsonl");
+    private static final Map<String, Integer> SIZES = Map.of("audit", 40, "blind", 72, "confirm", 80);
     private static final Map<String,String> HASHES = Map.of(
+            "confirm", "4ef5ee6425539dfab398f9f28150e8eb6487aeebf728f8da36fccdcaa4634bdb",
             "audit", "6462c9702544daaa6935d69f27ce359c3be96558dfc4d2b0a9d02e696b53502b",
             "blind", "0c903200a68fc6318688a202c2e1293b93a5d2c2a3db8959b1a8c4328d168a8a");
 
     @Test void compareBothPolicies() throws Exception {
         boolean build = Boolean.getBoolean("intent.buildComparison");
-        var capture = build ? Files.readAllLines(Path.of("target/comparison-mlx.jsonl")) : List.<String>of();
+        var capture = new ArrayList<String>();
+        if (build) {
+            capture.addAll(Files.readAllLines(Path.of("target/comparison-mlx.jsonl")));
+            capture.addAll(Files.readAllLines(Path.of("target/comparison-confirm.jsonl")));
+        }
         var saved = build ? null : JSON.readTree(Files.readAllBytes(DEMO.resolve("routeComparison.json")));
         var original = JSON.readTree(Files.readAllBytes(DEMO.resolve("routeReplay.json"))).required("rows");
         var output = JSON.createObjectNode();
@@ -42,11 +51,12 @@ class RouteComparisonTest {
             }
         }
         int cursor = 0;
-        for (var split : List.of("audit", "blind")) {
-            boolean blind = split.equals("blind");
-            var file = DATA.resolve(blind ? "holdout-v2.jsonl" : "audit.jsonl");
+        for (var split : List.of("audit", "blind", "confirm")) {
+            boolean blind = !split.equals("audit");
+            var file = DATA.resolve(FILES.get(split));
             assertThat(sha(Files.readAllBytes(file))).isEqualTo(HASHES.get(split));
             var results = output.putArray(split);
+            var splitGroups = new HashSet<String>();
             int positives = 0;
             for (String line : Files.readAllLines(file)) {
                 int index = results.size();
@@ -56,7 +66,7 @@ class RouteComparisonTest {
                 if ("research".equals(gold)) positives++;
                 assertThat(ids.add(id) && texts.add(text.strip())).isTrue();
                 if (blind) assertThat(groups).doesNotContain(row.required("group").asText());
-                else groups.add(row.required("group").asText());
+                splitGroups.add(row.required("group").asText());
                 JsonNode record = build ? JSON.readTree(capture.get(cursor++)) : saved.required(split).required(index);
                 assertThat(record.required("id").asText()).isEqualTo(id);
                 if (build) {
@@ -75,6 +85,14 @@ class RouteComparisonTest {
                 var before = original(router,input);
                 var after = router.decide(input);
                 var rules = router.decide(request(text,"rules"));
+                // Hosted review uses the narrower clause test. Reuse the same local
+                // score here to isolate that decision from changing models.
+                var scoped = after.reviewedRule() != null && !MixedLookup.needsReview(text) ? before : after;
+                when(stub.provider()).thenReturn("jev");
+                var hostedGate = router.decide(request(text, "jev"));
+                assertThat(action(hostedGate)).isEqualTo(action(scoped));
+                assertThat(hostedGate.reviewedRule()).isEqualTo(scoped.reviewedRule());
+                assertThat(hostedGate.score()).isEqualTo(scoped.score());
                 if (!blind) {
                     var known = original.get(index);
                     assertThat(id).isEqualTo(known.required("id").asText());
@@ -90,11 +108,13 @@ class RouteComparisonTest {
                     assertThat(after.score()).isNotNull();
                 }
                 results.add(object("id",id,"text",text,"gold",gold,"rules",action(rules),
-                        "before",action(before),"after",action(after),"modelOnly",p >= 0.5 ? "research" : "chat",
+                        "before",action(before),"scoped",action(scoped),"scoredScoped",scoped.score()!=null,
+                        "after",action(after),"modelOnly",p >= 0.5 ? "research" : "chat",
                         "beforeReason",before.reason(),"reason",after.reason(),"probability",p,
                         "scoredBefore",before.score()!=null,"scoredAfter",after.score()!=null,"reviewedRule",after.reviewedRule()));
             }
-            assertThat(results.size()).isEqualTo(blind ? 72 : 40);
+            groups.addAll(splitGroups);
+            assertThat(results.size()).isEqualTo(SIZES.get(split));
             assertThat(positives).isEqualTo(results.size()/2);
         }
         if (build) {

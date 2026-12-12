@@ -570,6 +570,22 @@ class ConversationIT {
         verifyNoInteractions(model);
         assertThat(db.queryForObject("SELECT count(*) FROM agent_workflow_run",Long.class)).isEqualTo(count);
     }
+    @Test void reviewingAnIndependentLookupDoesNotIgnoreTheOriginalRestrictionOrCreateARun() throws Exception {
+        String owner = owner(), key = key(), message = "不用查外部平台，改查团队知识库。";
+        long count = db.queryForObject("SELECT count(*) FROM agent_workflow_run", Long.class);
+        var body = object("message", message, "mode", "auto", "intentProvider", "jev");
+        when(intent.provider()).thenReturn("jev");
+        when(intent.score(message)).thenReturn(new IntentScorer.Score("ok", 0.99, "mock", 40, 2, 12));
+        var result = ok(turn(owner, key, body));
+        assertThat(result.at("/context/routing/reviewedRule").asText()).isEqualTo("protected_text");
+        assertThat(result.path("message").asText()).isEqualTo(message);
+        assertThat(result.path("status").asText()).isEqualTo("research_required");
+        assertThat(ok(turn(owner,key,body))).isEqualTo(result);
+        verify(intent, times(1)).score(message);
+        verifyNoInteractions(model);
+        assertThat(db.queryForObject("SELECT count(*) FROM agent_workflow_run", Long.class)).isEqualTo(count);
+    }
+
     @Test void ambiguousScoreAsksBeforeCallingTheAnswerModelAndNoHistoryEntersTheClassifier() throws Exception {
         String who=owner(), question="还能开到几点";
         var initial=ok(turn(who,key(),object("message","一家老店")));
