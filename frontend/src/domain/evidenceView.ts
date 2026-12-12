@@ -5,19 +5,30 @@
 // evidence[].identity (recordId, version). Evidence `sourceId` is the evidence record's own
 // source identity and is NOT guaranteed to equal a report citation ID, so this view is never
 // joined onto `[来源N]` markers.
+import { safeCitationUrl } from "./citations";
 
 export interface Tagged { status: "known" | "unknown" | (string & {}); value: string | null }
 export interface Applicability { version: Tagged | null; validAt: Tagged | null; conditions: string[] | null }
 export interface Identity { recordType: string; recordId: string; version: number; payloadSha256: string; recordedAt: string }
 export interface EvidenceRef {
-  identity: Identity; sourceId: string; kind: "knowledge" | "web" | (string & {}); title: string | null; url: string | null;
+  identity: Identity; sourceId: string; kind: "knowledge" | "web" | "controlled_test" | (string & {}); title: string | null; url: string | null;
   publishedAt: Tagged | null; observedAt: string | null; snapshotSha256: string; applicability: Applicability | null;
+}
+/** A controlled observation may be a file read or a test. Neither implies a passing test. */
+export function evidenceSource(evidence: Pick<EvidenceRef, "kind" | "url">) {
+  switch (evidence.kind) {
+    case "web": return { label: "网页", chip: "chip-web", url: safeCitationUrl(evidence.url) };
+    case "knowledge": return { label: "知识库", chip: "chip-kb", url: null };
+    case "controlled_test": return { label: "受控观察", chip: "", url: null };
+    default: return { label: "来源类型未知", chip: "", url: null };
+  }
 }
 export interface Quote { start: number; end: number; sha256: string; text: string | null; textAvailability: string | null }
 export interface Link { evidenceId: string; evidenceVersion: number; relation: "supports" | "refutes" | "insufficient" | (string & {});
   disposition: "adopted" | "unresolved" | "dismissed" | (string & {}); quote: Quote | null }
 export interface Claim {
   identity: Identity; text: string; kind: string; applicability: Applicability | null; decisionStatus: string;
+  comparisonKey?: string | null;
   checkId: string; latestRecordedRound: boolean; publicationState: "RECORDED_ONLY" | "IN_FINALIZED_REPORT" | (string & {}); evidenceLinks: Link[];
 }
 export interface Decision { identity: Identity; claimId: string; decisionStatus: string; policyVersion: string;

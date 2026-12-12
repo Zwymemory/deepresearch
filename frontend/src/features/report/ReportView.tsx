@@ -89,6 +89,7 @@ export function ReportView({ run, blocks, citations, modeLabel, active, onCite, 
   const stoppedAt = lastReachedStage(run);
   const kb = citations.filter((c) => c.kind === "knowledge").length;
   const web = citations.filter((c) => c.kind === "web-snapshot" || c.kind === "web-original").length;
+  const controlled = citations.filter((c) => c.kind === "controlled").length;
   const unknownSources = citations.filter((c) => c.kind === "unknown").length;
   const failed = !["SUCCEEDED", "INSUFFICIENT_EVIDENCE", "CANCELLED"].includes(run.status);
   const failure = explainFailure(run.status, run.errorCode);
@@ -146,7 +147,7 @@ export function ReportView({ run, blocks, citations, modeLabel, active, onCite, 
           <span className="status-tag" data-tone={outcome.tone}><Icon name={outcome.icon} size={15} />{outcome.label}</span>
           <span>{modeLabel}</span>
           {run.tools.map((t) => <span key={t} className="chip">{toolLabel(t)}</span>)}
-          {citations.length ? <span title="按引用编号排列，不是可信度排名">引用 {citations.length} 个来源（知识库 {kb} · 网页 {web}{unknownSources ? ` · 详情未记录 ${unknownSources}` : ""}）</span> : null}
+          {citations.length ? <span title="按引用编号排列，不是可信度排名">引用 {citations.length} 个来源（知识库 {kb} · 网页 {web}{controlled ? ` · 受控观察 ${controlled}` : ""}{unknownSources ? ` · 详情未记录 ${unknownSources}` : ""}）</span> : null}
         </div>
 
         {memoryNote}

@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { kindLabel, readModeLabel, type NormalizedCitation } from "../../domain/citations";
+import { kindChip, kindLabel, readModeLabel, type NormalizedCitation, type SourceKind } from "../../domain/citations";
 import { Icon } from "../../ui/Icon";
 
 function useNarrow(query = "(max-width: 760px)") {
@@ -14,7 +14,10 @@ function useNarrow(query = "(max-width: 760px)") {
   return narrow;
 }
 
-const chipFor = (c: NormalizedCitation) => c.kind === "knowledge" ? "chip-kb" : c.kind === "unknown" ? "chip-warn" : "chip-web";
+const excerptLabels: Record<SourceKind, string> = {
+  "web-snapshot": "搜索摘要（非全文核验引文）", "web-original": "原文片段",
+  knowledge: "知识库摘录", controlled: "受控观察摘录", unknown: "摘录",
+};
 
 export function Inspector({ citation, all, statements, onClose, onNavigate, onCompare, demo, anchorTop = null }: {
   citation: NormalizedCitation; all: NormalizedCitation[]; statements: string[]; demo: boolean;
@@ -69,7 +72,7 @@ export function Inspector({ citation, all, statements, onClose, onNavigate, onCo
           <div style={{ minWidth: 0 }}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="num">来源{citation.number}</span>
-              <span className={"chip " + chipFor(citation)}>{kindLabel(citation.kind)}</span>
+              <span className={"chip " + kindChip(citation.kind)}>{kindLabel(citation.kind)}</span>
               {demo ? <span className="chip chip-warn">示例数据</span> : null}
             </div>
             <h2 id="inspector-title" ref={heading} tabIndex={-1} className="insp-title">
@@ -78,7 +81,7 @@ export function Inspector({ citation, all, statements, onClose, onNavigate, onCo
               ) : citation.displayTitle}
             </h2>
             {citation.address ? <p className="insp-address">{citation.address}</p>
-              : citation.kind === "knowledge" ? <p className="insp-address">知识库文档 · 无公网地址</p> : null}
+              : citation.kind === "knowledge" || citation.kind === "controlled" ? <p className="insp-address">{kindLabel(citation.kind)} · 无公网地址</p> : null}
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭来源检查，回到正文"><Icon name="x" /></button>
         </div>
@@ -92,8 +95,9 @@ export function Inspector({ citation, all, statements, onClose, onNavigate, onCo
           ) : null}
 
           <section>
-            <h3 className="insp-label">{citation.kind === "web-snapshot" ? "搜索摘要（非全文核验引文）" : citation.kind === "web-original" ? "原文片段" : citation.kind === "knowledge" ? "知识库摘录" : "摘录"}</h3>
+            <h3 className="insp-label">{excerptLabels[citation.kind]}</h3>
             {citation.excerpt.trim() ? <p className="excerpt">{citation.excerpt}</p> : null}
+            {citation.excerptTruncated ? <p className="note">摘录已截断，请核对原始证据。</p> : null}
             {citation.missingReason ? <p className="missing" style={{ marginTop: 8 }}>{citation.missingReason}</p> : null}
           </section>
 
@@ -123,7 +127,7 @@ export function Inspector({ citation, all, statements, onClose, onNavigate, onCo
                 {others.map((c) => (
                   <button key={c.number} type="button" onClick={() => onCompare(c.number)}>
                     <span className="num">来源{c.number}</span>
-                    <span><span className={"chip " + chipFor(c)}>{kindLabel(c.kind)}</span><br />{c.displayTitle}</span>
+                    <span><span className={"chip " + kindChip(c.kind)}>{kindLabel(c.kind)}</span><br />{c.displayTitle}</span>
                   </button>
                 ))}
               </div>

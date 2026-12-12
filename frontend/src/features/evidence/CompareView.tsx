@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { kindLabel, type NormalizedCitation } from "../../domain/citations";
+import { kindChip, kindLabel, type NormalizedCitation } from "../../domain/citations";
 import { Icon } from "../../ui/Icon";
-
-const chipFor = (c: NormalizedCitation) => c.kind === "knowledge" ? "chip-kb" : c.kind === "unknown" ? "chip-warn" : "chip-web";
 
 function Passage({ side, citation }: { side: "a" | "b"; citation: NormalizedCitation }) {
   return (
     <article className="passage" data-side={side} aria-labelledby={`passage-${side}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="num">来源{citation.number}</span>
-        <span className={"chip " + chipFor(citation)}>{kindLabel(citation.kind)}</span>
+        <span className={"chip " + kindChip(citation.kind)}>{kindLabel(citation.kind)}</span>
       </div>
       <h2 id={`passage-${side}`} style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.5, overflowWrap: "anywhere" }}>
         {citation.url ? <a href={citation.url.href} target="_blank" rel="noopener noreferrer">{citation.displayTitle}</a> : citation.displayTitle}
       </h2>
       {citation.address ? <p className="insp-address">{citation.address}</p> : null}
       {citation.excerpt.trim() ? <p className="excerpt">{citation.excerpt}</p> : <p className="missing">{citation.missingReason}</p>}
+      {citation.excerptTruncated ? <p className="note">摘录已截断，请核对原始证据。</p> : null}
       <dl className="facts"><dt>发布日期</dt><dd>未记录</dd><dt>适用时间</dt><dd>未记录</dd></dl>
     </article>
   );

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { safeCitationUrl } from "../../domain/citations";
-import { DECISION_STATUS, DISPOSITION, taggedDate, type LinkedEvidence, type RecordedDisagreement } from "../../domain/evidenceView";
+import { DECISION_STATUS, DISPOSITION, evidenceSource, taggedDate, type LinkedEvidence, type RecordedDisagreement } from "../../domain/evidenceView";
 import { Icon } from "../../ui/Icon";
 
 function Side({ side, title, items }: { side: "a" | "b"; title: string; items: LinkedEvidence[] }) {
@@ -8,11 +7,12 @@ function Side({ side, title, items }: { side: "a" | "b"; title: string; items: L
     <article className="passage" data-side={side} aria-labelledby={`side-${side}`}>
       <h2 id={`side-${side}`} style={{ fontSize: 16, fontWeight: 700 }}>{title}（{items.length}）</h2>
       {items.length === 0 ? <p className="note">此侧没有可投影的证据记录。</p> : items.map(({ link, evidence }, i) => {
-        const url = safeCitationUrl(evidence?.url ?? null);
+        const source = evidence && evidenceSource(evidence);
+        const url = source?.url;
         return (
           <div key={i} className="grid gap-2">
             <div className="flex flex-wrap gap-2">
-              {evidence ? <span className={"chip " + (evidence.kind === "knowledge" ? "chip-kb" : "chip-web")}>{evidence.kind === "knowledge" ? "知识库" : "网页"}</span> : null}
+              {source ? <span className={"chip " + source.chip}>{source.label}</span> : null}
               <span className="chip">{DISPOSITION[link.disposition] ?? link.disposition}</span>
             </div>
             <strong style={{ overflowWrap: "anywhere" }}>{!evidence ? "证据记录未投影" : url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{evidence.title ?? url.host}</a> : evidence.title ?? "标题不可用"}</strong>

@@ -1,6 +1,6 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useState, type ReactNode } from "react";
-import { kindLabel, safeCitationUrl, type NormalizedCitation } from "../../domain/citations";
+import { kindChip, kindLabel, safeCitationUrl, type NormalizedCitation } from "../../domain/citations";
 import type { Block, Inline } from "../../domain/markdown";
 import type { ClaimBlock } from "../../domain/publication";
 
@@ -97,7 +97,7 @@ function CiteButton({ number, label, id, ctx }: { number: number; label: string;
       <Tooltip.Portal>
         {/* Preview is an enhancement only; clicking provides the complete interaction. */}
         <Tooltip.Content side="top" sideOffset={8} collisionPadding={12} className="preview" aria-hidden="true">
-          <span className={"chip " + (citation?.kind === "knowledge" ? "chip-kb" : citation?.kind === "unknown" ? "chip-warn" : "chip-web")}>{kindLabel(citation?.kind ?? "unknown")}</span>
+          <span className={"chip " + kindChip(citation?.kind ?? "unknown")}>{kindLabel(citation?.kind ?? "unknown")}</span>
           <span style={{ display: "block", marginTop: 6, fontWeight: 650 }}>{citation?.displayTitle}</span>
           {citation?.address ? <span className="insp-address" style={{ display: "block" }}>{citation.url?.host}</span> : null}
         </Tooltip.Content>

@@ -1,0 +1,57 @@
+.research-diff { width: min(1220px, 100%); margin: 0 auto; overflow-wrap: anywhere; }
+.diff-header, .diff-summary, .diff-source-meta, .diff-column header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.diff-header h1 { font-size: clamp(28px, 3vw, 40px); line-height: 1.2; font-weight: 780; letter-spacing: -.02em; }
+.diff-header .eyebrow { color: var(--accent-ink); }
+.diff-intro { margin: 8px 0 20px; color: var(--ink-2); }
+.diff-pickers { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; }
+.diff-pickers label { display: flex; align-items: center; min-width: 0; background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
+.diff-pickers label span { padding: 0 14px; border-right: 1px solid var(--rule); color: var(--accent-ink); font: 750 16px var(--font-mono); }
+.diff-pickers select { height: 48px; width: 100%; min-width: 0; padding: 0 12px; text-overflow: ellipsis; background: var(--paper); border-radius: inherit; cursor: pointer; }
+.diff-summary { margin: 16px 0; color: var(--ink-2); font-size: 14px; }
+.diff-summary b { font: 700 16px var(--font-mono); color: var(--ink); }
+.diff-summary label, .diff-source summary { cursor: pointer; }
+.diff-summary input { accent-color: var(--accent-ink); vertical-align: middle; width: 16px; height: 16px; }
+.diff-body { display: grid; grid-template-columns: 28% minmax(0, 1fr); border-block: 1px solid var(--line-strong); }
+.diff-index { max-height: 660px; overflow-y: auto; }
+.diff-index button { padding: 13px 14px; display: grid; grid-template-columns: auto 1fr; gap: 14px; text-align: left; width: 100%; cursor: pointer; border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 1.55; }
+.diff-index button:last-child { border: none; }
+.diff-index button:focus-visible { outline-offset: -3px; }
+.diff-index button:hover { background: var(--neutral-soft); }
+.diff-index button[aria-pressed=true] { box-shadow: inset 4px 0 var(--accent); background: var(--paper); font-weight: 650; }
+.diff-index small { display: block; color: var(--ink-3); font-size: 12px; margin-bottom: 3px; letter-spacing: .05em; }
+.diff-index small[data-change=verdict] { color: var(--error-ink); }
+.diff-index small[data-change=evidence] { color: var(--accent-ink); }
+.diff-index button > span > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.diff-ordinal { color: var(--ink-3); font: 500 12px/1.6 var(--font-mono); }
+.diff-detail { background: var(--paper); border-left: 1px solid var(--rule); padding: clamp(18px, 2.6vw, 36px); scroll-margin-top: calc(var(--topbar-h) + 8px); }
+.diff-detail .eyebrow { color: var(--accent-ink); }
+.diff-detail h2 { margin: 8px 0; font-size: clamp(21px, 2vw, 28px); line-height: 1.45; font-weight: 740; white-space: pre-wrap; }
+.diff-scope, .diff-foot { color: var(--ink-3); font-size: 13px; }
+.diff-foot { margin-top: 16px; }
+.diff-why { display: flex; gap: 10px; align-items: center; padding: 11px 14px; margin: 18px 0 24px; background: var(--accent-soft); color: var(--accent-ink); font-size: 14px; font-weight: 600; }
+.diff-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+.diff-column:first-child { padding-right: clamp(12px, 2vw, 28px); }
+.diff-column + .diff-column { padding-left: clamp(12px, 2vw, 28px); border-left: 1px solid var(--rule); }
+.diff-column h3 { font-size: 18px; font-weight: 700; }
+.diff-source { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--rule); }
+.diff-source-meta, .diff-source details { font-size: 12.5px; color: var(--ink-3); }
+.diff-source strong { display: block; margin: 4px 0; }
+.diff-source blockquote { color: var(--ink-2); font: 500 16px/1.8 var(--font-serif); white-space: pre-wrap; margin: 6px 0; }
+.diff-source dd { font-family: var(--font-mono); font-size: 12px; }
+.diff-source .facts { display: block; }
+.diff-source dt { margin-top: 8px; }
+@media (max-width: 800px) {
+  .diff-pickers { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .diff-pickers button { grid-column: 2; grid-row: 1 / span 2; }
+  .diff-pickers select { height: 42px; }
+  .diff-body { display: block; }
+  .diff-index { max-height: 194px; }
+  .diff-index button { padding: 9px 10px; }
+  .diff-detail { border: none; border-top: 1px solid var(--line-strong); }
+}
+@media (max-width: 580px) {
+  .diff-columns { display: block; }
+  .diff-column:first-child { padding-right: 0; }
+  .diff-column + .diff-column { padding: 18px 0 0; border: none; border-top: 1px solid var(--line-strong); margin-top: 18px; }
+}
+.diff-source-meta b { color: var(--accent-ink); font-weight: 600; }

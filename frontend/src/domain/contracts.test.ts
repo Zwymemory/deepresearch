@@ -2,8 +2,8 @@
 // (docs/agent/fixtures/frontend-sources/*.json and FRONTEND_EVIDENCE_READ_API_2026-10-03.md).
 import { describe, expect, it } from "vitest";
 import { getEvidenceView } from "../api/endpoints";
-import { normalizeCitations, readModeLabel } from "./citations";
-import { linkedEvidence, recordedDisagreements, taggedDate, type EvidenceView } from "./evidenceView";
+import { kindChip, kindLabel, normalizeCitations, readModeLabel } from "./citations";
+import { evidenceSource, linkedEvidence, recordedDisagreements, taggedDate, type EvidenceView } from "./evidenceView";
 import type { CitationDetail } from "./types";
 
 const KB_ID = "ragflow:fixture-dataset:fixture-document:fixture-chunk";
@@ -45,6 +45,21 @@ describe("source metadata contract", () => {
   it("manual-react: NONE contract with empty lists has nothing to inspect", () => {
     expect(normalizeCitations([], "NONE", [])).toEqual([]);
   });
+  it("autonomous controlled observations keep exact excerpts without link or test-result inference", () => {
+    const id = "verification:verify-12345678-1234-1234-1234-123456789abc";
+    const detail = { sourceId: id, kind: "CONTROLLED_TEST", title: "Project observation", url: WEB_ID, excerpt: "return value;", excerptTruncated: true };
+    const [c] = normalizeCitations([id], "INDEXED_V1", [detail]);
+    expect(c).toMatchObject({ kind: "controlled", excerpt: detail.excerpt, excerptTruncated: true, url: null, address: null, missingReason: null });
+    expect(kindLabel(c.kind)).toBe("受控观察");
+    expect(kindChip(c.kind)).not.toBe("chip-web");
+    expect(readModeLabel(c.kind)).toContain("文件读取");
+    for (const [missing] of [
+      normalizeCitations([id], "NONE", [detail]),
+      normalizeCitations([id], "INDEXED_V1", [{ ...detail, sourceId: "other" }]),
+      normalizeCitations([id], "INDEXED_V1", [detail, detail]),
+      normalizeCitations([id], "INDEXED_V1", [{ ...detail, metadataStatus: "UNAVAILABLE" }]),
+    ]) expect(missing).toMatchObject({ kind: "unknown", excerpt: "", excerptTruncated: false, url: null });
+  });
 });
 
 const identity = (recordType: string, recordId: string) => ({ recordType, recordId, version: 1, payloadSha256: "0".repeat(64), recordedAt: "2026-10-05T00:00:00Z" });
@@ -66,6 +81,13 @@ const CONFLICT_VIEW: EvidenceView = {
 };
 
 describe("evidence view", () => {
+  it("only identified web records get a link in either evidence display", () => {
+    expect(evidenceSource({ kind: "controlled_test", url: WEB_ID })).toMatchObject({ label: "受控观察", url: null });
+    expect(evidenceSource({ kind: "knowledge", url: WEB_ID }).url).toBeNull();
+    expect(evidenceSource({ kind: "future", url: WEB_ID })).toMatchObject({ label: "来源类型未知", url: null });
+    expect(evidenceSource({ kind: "web", url: WEB_ID }).url?.href).toBe(WEB_ID);
+    expect(evidenceSource({ kind: "web", url: "javascript:alert(1)" }).url).toBeNull();
+  });
   it("joins claim links to evidence by record id and version, and reports recorded disagreements as recorded", () => {
     const linked = linkedEvidence(CONFLICT_VIEW, CONFLICT_VIEW.claims[0]);
     expect(linked.map((l) => l.evidence?.identity.recordId)).toEqual(["evidence-0", "evidence-1"]);

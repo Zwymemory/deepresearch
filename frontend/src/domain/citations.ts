@@ -3,7 +3,7 @@
 // never by array position, model label or an inferred URL.
 import type { CitationDetail } from "./types";
 
-export type SourceKind = "web-snapshot" | "web-original" | "knowledge" | "unknown";
+export type SourceKind = "web-snapshot" | "web-original" | "knowledge" | "controlled" | "unknown";
 
 export interface NormalizedCitation {
   /** 1-based number used by `[来源N]` markers and card ids. */
@@ -19,6 +19,7 @@ export interface NormalizedCitation {
   /** host + path, for display only. */
   address: string | null;
   excerpt: string;
+  excerptTruncated: boolean;
   preview: string;
   /** Why title/excerpt/link could not be shown, or null when complete. */
   missingReason: string | null;
@@ -49,6 +50,7 @@ export function readModeLabel(kind: SourceKind): string {
     case "web-snapshot": return "搜索摘要（非原页阅读）";
     case "web-original": return "原页引文（受发布证明约束）";
     case "knowledge": return "知识库检索片段";
+    case "controlled": return "受控环境中的观察记录，可能来自文件读取或测试执行。请核对具体版本与结果。";
     default: return "未记录";
   }
 }
@@ -86,7 +88,28 @@ export function kindLabel(kind: SourceKind): string {
     case "web-original": return "网页 · 原文";
     case "web-snapshot": return "网页 · 搜索摘要";
     case "knowledge": return "知识库文档";
+    case "controlled": return "受控观察";
     default: return "来源详情未记录";
+  }
+}
+
+export function kindChip(kind: SourceKind): string {
+  switch (kind) {
+    case "web-original":
+    case "web-snapshot": return "chip-web";
+    case "knowledge": return "chip-kb";
+    case "controlled": return "";
+    default: return "chip-warn";
+  }
+}
+
+function sourceKind(detail: CitationDetail | null): SourceKind {
+  switch (detail?.kind) {
+    case "WEB_SEARCH_SNAPSHOT": return "web-snapshot";
+    case "WEB_ORIGINAL": return "web-original";
+    case "KNOWLEDGE_CHUNK": return "knowledge";
+    case "CONTROLLED_TEST": return "controlled";
+    default: return "unknown";
   }
 }
 
@@ -104,17 +127,14 @@ export function normalizeCitations(
     // Duplicate metadata for one ID is ambiguous and must not create a link.
     const matched: CitationDetail | null = indexed && matches.length === 1 ? matches[0] : null;
     const explicitlyUnavailable = matched?.metadataStatus === "UNAVAILABLE";
-    let source: CitationDetail | null = explicitlyUnavailable ? null : matched;
-    const web = !!source && (source.kind === "WEB_SEARCH_SNAPSHOT" || source.kind === "WEB_ORIGINAL");
-    const knowledge = !!source && source.kind === "KNOWLEDGE_CHUNK";
-    if (!web && !knowledge) source = null;
-    const kind: SourceKind = !source ? "unknown" : knowledge ? "knowledge"
-      : source.kind === "WEB_ORIGINAL" ? "web-original" : "web-snapshot";
+    const kind = sourceKind(explicitlyUnavailable ? null : matched);
+    const source = kind === "unknown" ? null : matched;
+    const web = kind === "web-original" || kind === "web-snapshot";
     const url = web && source ? safeCitationUrl(source.url) : null;
     const title = source && typeof source.title === "string" ? source.title.trim() : "";
     const excerpt = source && typeof source.excerpt === "string" ? source.excerpt : "";
-    const displayTitle = title || (url ? url.hostname : knowledge ? "知识库文档（标题未记录）"
-      : web ? "网页来源（标题未记录）" : "来源信息不足");
+    const displayTitle = title || (url ? url.hostname : kind === "unknown" ? "来源信息不足"
+      : web ? "网页来源（标题未记录）" : kindLabel(kind) + "（标题未记录）");
     const missingReason = !source ? unavailableReasonText(explicitlyUnavailable ? matched?.unavailableReason : matches.length > 1 ? "AMBIGUOUS_SNAPSHOT" : null)
       : web && !url ? "网页地址未记录或无法安全打开。"
       : !excerpt.trim() ? "此来源未保存摘录。" : null;
@@ -128,6 +148,7 @@ export function normalizeCitations(
       url,
       address: url ? url.host + (url.pathname === "/" ? "" : url.pathname) + url.search + url.hash : null,
       excerpt,
+      excerptTruncated: source?.excerptTruncated === true,
       preview: excerpt.trim() ? citationPreview(excerpt) : "",
       missingReason,
       metadataStatus: explicitlyUnavailable || !source ? "unavailable" : matched?.metadataStatus === "AVAILABLE" ? "available" : "unspecified",

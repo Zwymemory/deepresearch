@@ -3,10 +3,18 @@
 // checked claims are recorded decisions that were never finally published, and nothing here is
 // counted as a report citation. Anything outside the contract makes the draft "invalid".
 
-export type DraftSourceKind = "WEB_ORIGINAL" | "WEB_SEARCH_SNAPSHOT" | "KNOWLEDGE_CHUNK";
+const KINDS = ["WEB_ORIGINAL", "WEB_SEARCH_SNAPSHOT", "KNOWLEDGE_CHUNK", "PROJECT_ORIGINAL", "PROJECT_TEST_RECEIPT"] as const;
+export type DraftSourceKind = typeof KINDS[number];
+type ProjectReference = {
+  snapshotSha256: string; workspaceRevision: string;
+} & (
+  | { operation: "read"; path: string; startLine: number; endLine: number; totalLines: number; fileSha256: string }
+  | { operation: "poll_test"; testedRevision: string }
+);
 export interface DraftSource {
   sourceId: string; kind: DraftSourceKind; title: string; url: string | null;
   excerpt: string; excerptTruncated: boolean; observedAt: string | null;
+  originalReference?: ProjectReference;
 }
 export interface DraftScopeValue { status: string; value: string | null }
 export interface DraftClaim {
@@ -23,13 +31,32 @@ export interface ResearchDraft {
 }
 export type DraftRead = { state: "absent" } | { state: "invalid"; reason: string } | { state: "ok"; draft: ResearchDraft };
 
-const KINDS: readonly string[] = ["WEB_ORIGINAL", "WEB_SEARCH_SNAPSHOT", "KNOWLEDGE_CHUNK"];
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
+const isHash = (v: unknown): v is string => isStr(v) && /^[a-f0-9]{64}$/.test(v);
+const isText = (v: unknown): v is string => isStr(v) && !!v.trim();
 const isNat = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 
 class Invalid extends Error {}
-const need = (ok: boolean, what: string) => { if (!ok) throw new Invalid(what); };
+function need(ok: boolean, what: string): asserts ok { if (!ok) throw new Invalid(what); }
+
+/** Only project original reads and completed test observations have a draft projection.
+ * Keep the display fields only. The server verifies the receipt against the owner's workspace. */
+function projectReference(ref: unknown, kind: DraftSourceKind, what: string): ProjectReference {
+  need(isObj(ref) && isText(ref.evidenceId) && isText(ref.readReceiptId) && isText(ref.workspace)
+    && isStr(ref.artifactId) && /^verify-[0-9a-f-]{36}$/.test(ref.artifactId)
+    && isHash(ref.snapshotSha256) && isHash(ref.workspaceRevision), what);
+  const base = { snapshotSha256: ref.snapshotSha256, workspaceRevision: ref.workspaceRevision };
+  if (kind === "PROJECT_ORIGINAL") {
+    need(ref.operation === "read" && isText(ref.path) && isHash(ref.fileSha256) && typeof ref.completeFile === "boolean"
+      && isNat(ref.startLine) && ref.startLine > 0 && isNat(ref.endLine) && ref.endLine >= ref.startLine
+      && isNat(ref.totalLines) && ref.totalLines >= ref.endLine, what);
+    return { ...base, operation: "read", path: ref.path, startLine: ref.startLine, endLine: ref.endLine,
+      totalLines: ref.totalLines, fileSha256: ref.fileSha256 };
+  }
+  need(kind === "PROJECT_TEST_RECEIPT" && ref.operation === "poll_test" && isHash(ref.testedRevision), what);
+  return { ...base, operation: "poll_test", testedRevision: ref.testedRevision };
+}
 
 function scope(v: unknown, what: string): DraftScopeValue {
   need(isObj(v) && isStr(v.status) && (v.value === null || v.value === undefined || isStr(v.value)), what);
@@ -48,14 +75,20 @@ export function readResearchDraft(value: unknown): DraftRead {
     need(v.generatedFrom === "STORED_RECORDS", "草稿来源不是已存储的记录");
     need(v.additionalModelCalls === 0, "草稿声明了额外的模型调用");
     need(Array.isArray(v.sources) && Array.isArray(v.checkedClaims) && Array.isArray(v.pendingTasks) && isObj(v.limits) && isStr(v.markdown), "草稿字段不完整");
-    const sources = (v.sources as unknown[]).map((s, i): DraftSource => {
-      need(isObj(s), `来源 ${i + 1} 格式不正确`);
-      const r = s as Record<string, unknown>;
-      need(isStr(r.sourceId) && isStr(r.kind) && KINDS.includes(r.kind) && isStr(r.title) && (r.url === null || isStr(r.url))
+    const sources = v.sources.map((r: unknown, i): DraftSource => {
+      need(isObj(r), `来源 ${i + 1} 格式不正确`);
+      need(isText(r.sourceId) && isStr(r.kind) && KINDS.some((k) => k === r.kind) && isStr(r.title) && (r.url === null || isStr(r.url))
         && isStr(r.excerpt) && typeof r.excerptTruncated === "boolean" && (r.observedAt === null || isStr(r.observedAt))
         && r.verificationStatus === "NOT_CLAIM_CHECKED", `来源 ${i + 1} 不符合约定`);
-      return { sourceId: r.sourceId as string, kind: r.kind as DraftSourceKind, title: r.title as string, url: (r.url as string | null) ?? null,
-        excerpt: r.excerpt as string, excerptTruncated: r.excerptTruncated as boolean, observedAt: (r.observedAt as string | null) ?? null };
+      const kind = r.kind as DraftSourceKind;
+      const source: DraftSource = { sourceId: r.sourceId, kind, title: r.title,
+        url: kind === "WEB_ORIGINAL" || kind === "WEB_SEARCH_SNAPSHOT" ? r.url : null,
+        excerpt: r.excerpt, excerptTruncated: r.excerptTruncated, observedAt: r.observedAt };
+      if (kind === "PROJECT_ORIGINAL" || kind === "PROJECT_TEST_RECEIPT") {
+        need(r.url === null, `项目资料 ${i + 1} 不应含有网页地址`);
+        source.originalReference = projectReference(r.originalReference, kind, `项目资料 ${i + 1} 的原始回执信息不完整`);
+      }
+      return source;
     });
     const claims = (v.checkedClaims as unknown[]).map((c, i): DraftClaim => {
       need(isObj(c), `结论 ${i + 1} 格式不正确`);

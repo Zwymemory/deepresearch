@@ -259,6 +259,14 @@ export function EntryView({ appMode, onStart, onExample, onOpenArchive, onOpenRe
       <aside className="entry-side" aria-label="已有的研究">
         <FolioStack />
         <div className="entry-paths">
+          <a className="path-card" href="?state=diff" target="_blank" rel="noopener noreferrer">
+            <Icon name="compare" />
+            <span className="path-body">
+              <strong>两轮研究对比 · 离线示例</strong>
+              <span>同一句结论为什么被推翻？并排核对两轮引文。</span>
+            </span>
+            <Icon name="arrowUpRight" size={16} />
+          </a>
           <button type="button" className="path-card" onClick={onOpenArchive}>
             <span className="path-n" aria-hidden="true">A</span>
             <span className="path-body">

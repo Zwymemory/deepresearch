@@ -31,10 +31,12 @@ export interface RunEvent {
  */
 export interface CitationDetail {
   sourceId: string;
-  kind: "WEB_SEARCH_SNAPSHOT" | "WEB_ORIGINAL" | "KNOWLEDGE_CHUNK" | "UNKNOWN" | (string & {});
+  kind: "WEB_SEARCH_SNAPSHOT" | "WEB_ORIGINAL" | "KNOWLEDGE_CHUNK" | "CONTROLLED_TEST" | "UNKNOWN" | (string & {});
   title?: string | null;
   url?: string | null;
   excerpt?: string | null;
+  /** A compact project report can project only the first 1600 code points. */
+  excerptTruncated?: boolean;
   metadataStatus?: "AVAILABLE" | "UNAVAILABLE" | (string & {}) | null;
   unavailableReason?: "MISSING_SNAPSHOT" | "AMBIGUOUS_SNAPSHOT" | "SNAPSHOT_LIMIT" | (string & {}) | null;
   /** Dify web snapshots only: retrieval completion time — not a publication date. */

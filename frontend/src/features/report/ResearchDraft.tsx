@@ -8,6 +8,8 @@ const KIND: Record<DraftSourceKind, { label: string; chip: string }> = {
   WEB_SEARCH_SNAPSHOT: { label: "仅搜索摘要", chip: "chip-warn" },
   // The same kind can be a retrieval chunk, so it is not claimed as a fully read original.
   KNOWLEDGE_CHUNK: { label: "知识库片段", chip: "chip-kb" },
+  PROJECT_ORIGINAL: { label: "项目原文", chip: "" },
+  PROJECT_TEST_RECEIPT: { label: "测试回执", chip: "" },
 };
 // The run has stopped: running / pending describe each task at the time of the budget stop.
 const TASK_STATUS: Record<string, string> = {
@@ -50,6 +52,7 @@ export function ResearchDraft({ read, runId }: { read: DraftRead; runId: string 
         <ol className="draft-sources">
           {d.sources.map((s) => {
             const url = safeCitationUrl(s.url);
+            const ref = s.originalReference;
             return (
               <li key={s.sourceId}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -57,6 +60,20 @@ export function ResearchDraft({ read, runId }: { read: DraftRead; runId: string 
                   <span className="chip">尚未核查</span>
                 </div>
                 <div className="ev-title">{url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{s.title || url.host}</a> : s.title || "标题不可用"}</div>
+                {ref?.operation === "poll_test" ? <p className="note">测试结果只适用于回执绑定的版本。当前代码和研究结论仍需核查。</p> : null}
+                {ref ? (
+                  <details className="note" style={{ overflowWrap: "anywhere" }}>
+                    <summary style={{ cursor: "pointer" }}>查看原始回执版本与哈希</summary>
+                    <dl className="facts">
+                      <dt>工作区版本</dt><dd><code>{ref.workspaceRevision}</code></dd>
+                      {ref.operation === "read" ? <>
+                        <dt>读取范围</dt><dd>{ref.path} 第 {ref.startLine}–{ref.endLine} 行（共 {ref.totalLines} 行）</dd>
+                        <dt>文件 SHA-256</dt><dd><code>{ref.fileSha256}</code></dd>
+                      </> : <><dt>测试绑定版本</dt><dd><code>{ref.testedRevision}</code></dd></>}
+                      <dt>快照 SHA-256</dt><dd><code>{ref.snapshotSha256}</code></dd>
+                    </dl>
+                  </details>
+                ) : null}
                 {s.excerpt ? (
                   <details>
                     <summary className="note" style={{ cursor: "pointer" }}>摘录{s.excerptTruncated ? `（已截断，最多 ${d.limits.excerptChars} 字）` : ""}</summary>
@@ -84,7 +101,7 @@ export function ResearchDraft({ read, runId }: { read: DraftRead; runId: string 
                   <p className="note">
                     {scopeText(c.applicability.version, "版本未确定", "版本")} · {scopeText(c.applicability.validAt, "有效时间未确定", "有效时间")}
                     {c.applicability.conditions.length ? ` · 条件：${c.applicability.conditions.join("；")}` : ""}
-                    {c.sourceIds.length ? ` · 依据资料 ${c.sourceIds.map((id) => order.has(id) ? `#${order.get(id)}` : id).join("、")}` : ""}
+                    {c.sourceIds.length ? ` · 关联资料 ${c.sourceIds.map((id) => order.has(id) ? `#${order.get(id)}` : "未列出").join("、")}` : ""}
                   </p>
                 </li>
               );

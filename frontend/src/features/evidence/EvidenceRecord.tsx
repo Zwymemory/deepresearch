@@ -1,19 +1,19 @@
-import { safeCitationUrl } from "../../domain/citations";
 import {
-  AVAILABILITY, DECISION_STATUS, DISPOSITION, LIMITATIONS, RELATION, linkedEvidence, recordedDisagreements, taggedDate,
+  AVAILABILITY, DECISION_STATUS, DISPOSITION, LIMITATIONS, RELATION, evidenceSource, linkedEvidence, recordedDisagreements, taggedDate,
   type Claim, type EvidenceView, type EvidenceViewResult, type LinkedEvidence,
 } from "../../domain/evidenceView";
 import { Icon } from "../../ui/Icon";
 
 function EvidenceLine({ item }: { item: LinkedEvidence }) {
   const { link, evidence } = item;
-  const url = safeCitationUrl(evidence?.url ?? null);
+  const source = evidence && evidenceSource(evidence);
+  const url = source?.url;
   return (
     <li className="ev-link">
       <div className="flex flex-wrap items-center gap-2">
         <span className={"chip " + (link.relation === "supports" ? "chip-ok" : link.relation === "refutes" ? "chip-error" : "chip-warn")}>{RELATION[link.relation] ?? link.relation}</span>
         <span className="chip">{DISPOSITION[link.disposition] ?? link.disposition}</span>
-        {evidence ? <span className={"chip " + (evidence.kind === "knowledge" ? "chip-kb" : "chip-web")}>{evidence.kind === "knowledge" ? "知识库" : "网页"}</span> : null}
+        {source ? <span className={"chip " + source.chip}>{source.label}</span> : null}
       </div>
       <div className="ev-title">
         {!evidence ? "该证据记录未在视图中投影" : url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{evidence.title ?? url.host}</a> : evidence.title ?? "标题不可用"}
