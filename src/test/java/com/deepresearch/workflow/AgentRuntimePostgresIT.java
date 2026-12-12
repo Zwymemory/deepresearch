@@ -28,7 +28,7 @@ import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import static com.deepresearch.evidence.EvidenceJson.*;
 
-/** Full V1-V17 migrations and real Python ledger against a disposable database. */
+/** All Flyway migrations and the real Python ledger against a disposable database. */
 @Testcontainers
 class AgentRuntimePostgresIT {
     @Container
@@ -57,6 +57,13 @@ class AgentRuntimePostgresIT {
     record Bridge(JdbcTemplate db,TransactionTemplate tx,AgentEvidenceAuthority authority,EvidenceService service,
                   AgentPublicationController publication,EvidenceDtos.Identifiers ids,AtomicInteger reads,String text) {}
 
+    private static final String CHECK_FINGERPRINT = "d".repeat(64);
+
+    // check_id is a global primary key, even when distinct runs share a test container.
+    private static String fixtureCheckId(EvidenceAuthority.Grant grant) {
+        return "check-" + sha(grant.runId() + ":" + grant.projectId() + ":" + grant.callId() + ":" + CHECK_FINGERPRINT).substring(0, 48);
+    }
+
     @Test void nativeCheckCompletionUsesOnlyTheSettledRepairReceipt() {
         var b=bridge(20);
         b.db.update("UPDATE agent_workflow_run SET context_snapshot=?::jsonb WHERE run_id=?",
@@ -67,7 +74,7 @@ class AgentRuntimePostgresIT {
                 operation(b,1,"TOOL"),"ragflow:dataset:document:chunk"));
         var ids=operation(b,2,"TOOL");
         var grant=b.authority.authorize("Bearer fixture-service","check_claims",ids);
-        String checkId="check-"+"a".repeat(48), investigation="b".repeat(64), claimId="claim-"+checkId+"-0";
+        String checkId=fixtureCheckId(grant), investigation="b".repeat(64), claimId="claim-"+checkId+"-0";
         var scope=object("subject","API limits","version",known("2.0"),"valid_at",unknown("No applicable date"),"conditions",List.of());
         var request=object("protocol_version","evidence-check/4","check_id",checkId,"investigation_id",investigation,
                 "dispute_round",0,"parent_check_id",null,"prior_relations",List.of(),"evidence",List.of(evidence),
@@ -76,7 +83,7 @@ class AgentRuntimePostgresIT {
                         "constraints",List.of(),"obligations",List.of(),"claim_bindings",List.of()));
         String requestHash=sha(canonical(request)), original="model:agent:check-"+sha(checkId).substring(0,32);
         var store=new JdbcEvidenceStore(b.db,b.tx);
-        store.prepare(grant,checkId,investigation,0,null,"d".repeat(64),requestHash,request);
+        store.prepare(grant,checkId,investigation,0,null,CHECK_FINGERPRINT,requestHash,request);
         b.db.update("INSERT INTO agent_research_investigation_progress(run_id,investigation,current_call_id,claim_token) VALUES (?,?,?,?::uuid)",
                 ids.run_id(),investigation,ids.call_id(),ids.claim_token());
         var response=object("claims",List.of(object("claim_id",claimId,"limitations",List.of(),"answer_alignment","unresolved",
@@ -121,12 +128,12 @@ class AgentRuntimePostgresIT {
                 canonical(object("code_workspace_binding",object("evidence_capacity_policy","project-evidence-capacity/1",
                         "check_payload_capacity_policy","project-check-payload-capacity/1"))),b.ids.run_id());
         var ids=operation(b,2,"TOOL");
-        String identity="check-"+"a".repeat(48), investigation="b".repeat(64), responseHash="c".repeat(64);
+        var grant=b.authority.authorize("Bearer fixture-service","check_claims",ids);
+        String identity=fixtureCheckId(grant), investigation="b".repeat(64), responseHash="c".repeat(64);
         var request=object("protocol_version","evidence-check/4");
         String requestHash=sha(canonical(request));
-        var grant=b.authority.authorize("Bearer fixture-service","check_claims",ids);
         var store=new JdbcEvidenceStore(b.db,b.tx);
-        store.prepare(grant,identity,investigation,0,null,"d".repeat(64),requestHash,request);
+        store.prepare(grant,identity,investigation,0,null,CHECK_FINGERPRINT,requestHash,request);
         var verification=object("protocol_version","evidence-check/4","model_call_id","model:fixture",
                 "request_sha256",requestHash,"response_sha256",responseHash);
         var nativeResult=object("records",List.of(),"verification",verification);
