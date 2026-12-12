@@ -7,6 +7,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.support.NoOpTaskScheduler;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -20,6 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** No datastore: keep security/non-storage APIs, explicitly reject persistence, never call a model. */
 @SpringBootTest(properties={"spring.config.import=", "deepresearch.conversation.summary.background-enabled=true"})
+// Scheduled Dify and notes workers share this JDBC mock. Only requests under test may touch it.
+@Import(NoOpTaskScheduler.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("unit-test")
 class ConversationStorageUnavailableTest {
@@ -33,6 +38,7 @@ class ConversationStorageUnavailableTest {
     @MockitoBean ConversationSummaryModel summaryModel;
 
     @Test void unavailableStorageIsExplicitAndDoesNotFabricateATransactionOrCallAModel() throws Exception {
+        assertThat(context.getBean(TaskScheduler.class)).isInstanceOf(NoOpTaskScheduler.class);
         assertThat(context.getBeansOfType(PlatformTransactionManager.class)).isEmpty();
         clearInvocations(db,model,summaryModel);
         String authorization=tokens.issue("storage-test","owner",List.of("USER"),60L).authorizationHeader();

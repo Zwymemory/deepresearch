@@ -6,6 +6,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.support.NoOpTaskScheduler;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -22,6 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Real application/security configuration, existing no-data-source profile, no transaction-manager mock. */
 @SpringBootTest(properties = {"deepresearch.workflow.enabled=false", "deepresearch.agent.evidence.enabled=false", "spring.config.import="})
+// Scheduled Dify and notes workers share this JDBC mock. Only requests under test may touch it.
+@Import(NoOpTaskScheduler.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("unit-test")
 class EvidenceViewDisabledTest {
@@ -33,6 +38,7 @@ class EvidenceViewDisabledTest {
     @MockitoBean VectorStore vectors;
 
     @Test void disabledReaderReturnsExplicit503AndAuthenticationStillAppliesWithoutTransactionManager() throws Exception {
+        assertThat(context.getBean(TaskScheduler.class)).isInstanceOf(NoOpTaskScheduler.class);
         assertThat(context.getBeansOfType(PlatformTransactionManager.class)).isEmpty();
         assertThat(context.getBeansOfType(EvidenceViewService.class)).isEmpty();
         assertThat(context.getBeansOfType(EvidenceViewQuery.class)).isEmpty();
