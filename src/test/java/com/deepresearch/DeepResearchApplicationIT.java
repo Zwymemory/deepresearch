@@ -111,7 +111,7 @@ class DeepResearchApplicationIT {
                 LIMIT 1
                 """,
                 String.class);
-        assertThat(latestMigration).isEqualTo("31");
+        assertThat(latestMigration).isEqualTo("34");
 
         Integer coreTableCount = jdbcTemplate.queryForObject("""
                 SELECT count(*)
@@ -131,9 +131,10 @@ class DeepResearchApplicationIT {
                                      'agent_evidence_check', 'agent_research_source_validation',
                                      'agent_evidence_blocked_attempt', 'agent_research_criterion',
                                      'agent_research_investigation_progress',
-                                     'agent_research_requirements', 'agent_research_requirement_binding')
+                                     'agent_research_requirements', 'agent_research_requirement_binding',
+                                     'personal_memory_organization', 'personal_memory_candidate', 'research_memory_index')
                 """, Integer.class);
-        assertThat(coreTableCount).isEqualTo(29);
+        assertThat(coreTableCount).isEqualTo(32);
 
         assertThat(elasticsearchClient.ping().value()).isTrue();
     }

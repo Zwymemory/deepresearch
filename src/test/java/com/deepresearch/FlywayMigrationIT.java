@@ -40,7 +40,7 @@ class FlywayMigrationIT {
     }
 
     @Test
-    void appliesCompleteMigrationChainThroughV33OnCleanDatabase() {
+    void appliesCompleteMigrationChainThroughV34OnCleanDatabase() {
         Flyway flyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .locations("classpath:db/migration")
@@ -55,7 +55,11 @@ class FlywayMigrationIT {
                 SELECT version FROM flyway_schema_history
                 WHERE success ORDER BY installed_rank
                 """, String.class)).containsExactlyElementsOf(
-                List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33"));
+                List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34"));
+        assertThat(db.queryForObject("""
+                SELECT count(*) FROM pg_indexes WHERE schemaname='public'
+                AND tablename='research_memory_index' AND indexname='research_memory_index_scope'
+                """, Integer.class)).isOne();
         assertThat(db.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'personal_memory_%'",String.class))
                 .containsExactlyInAnyOrder("personal_memory_organization","personal_memory_candidate");
         assertThat(db.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'research_personal_memory%'",String.class))
