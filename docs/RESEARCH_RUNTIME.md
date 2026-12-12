@@ -4,6 +4,8 @@
 
 ## 一条消息会走哪条路径
 
+「先聊一轮」在对话接口内判断是否需要新材料。分类默认用规则，可单轮选择已经启用的本机 Qwen 或 TypeSafe Jev。[分流说明](INTENT_ROUTING.md)给出了判断顺序、对外发送的字段和错例。直接提交研究仍由研究接口单独校验。比较已发布报告可使用[两轮对比](RESEARCH_DIFF.md)或[证据 Wiki](EVIDENCE_WIKI.md)。
+
 | 用户意图 | 后端入口 | 记录和权限边界 |
 | --- | --- | --- |
 | 追问或回忆 | [`POST /api/conversation/turns`](../src/main/java/com/deepresearch/workflow/ConversationController.java) | 使用 `Idempotency-Key`。按租户、用户、会话读取历史。摘要可回看原话，主题字段保留修订。识别到需要研究时返回 `research_required`，由调用方另行发起研究。 |

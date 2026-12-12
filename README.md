@@ -5,9 +5,9 @@
 
 **同一个问题，上次有证据支持，这次为什么被反驳了？**
 
-DeepResearch 是一个可以继续研究、核对原文、比较两轮报告的开源工作台。它把每条结论、适用条件、判定和引用的证据快照保存在一起。再次研究后，你可以看到哪些判定改变了，哪些只换了依据，哪些因为措辞或范围不同还需要自己判断。
+DeepResearch 是一个可续研的开源研究工作台。它保存每条结论、适用条件、判定和当时的证据快照。读者可以比较两轮报告，也可以从一份被修订的材料反查哪些结论值得重审。
 
-[一分钟演示](#一分钟演示) · [两轮对比规则](docs/RESEARCH_DIFF.md) · [记忆与核验机制](docs/RESEARCH_RUNTIME.md) · [部署与历史评测](docs/WORKFLOW_GUIDE.md)
+[一分钟演示](#一分钟演示) · [两轮对比](docs/RESEARCH_DIFF.md) · [证据 Wiki](docs/EVIDENCE_WIKI.md) · [意图分流与实测](docs/INTENT_ROUTING.md) · [服务部署](scripts/LOCAL_SERVICES.md)
 
 ![两轮研究对比。A 轮依据初版手册支持自动重试，B 轮依据修订版和一次超时实验反驳同一结论。画面使用合成数据。](docs/images/research-diff.png)
 
@@ -30,11 +30,37 @@ npm run dev
 
 示例有 6 个对照项。交换 A、B 后，新增和不再引用的方向会反转。对比只展示可观察的记录差异，不会重跑模型、改写报告或推断模型的内在动机。
 
+## 从一个错例看系统怎么做决定
+
+| 本机演示 | 试着做一次 | 实现原理 |
+| --- | --- | --- |
+| [意图分流回放](http://127.0.0.1:5173/app/?state=intent) | 勾选「只看错例」，选 003。用户不想翻旧手册，却要查官网。模型判断需要补查，为什么系统没听到后半句？ | [Java 规则和 Qwen LoRA 的对照实验](docs/INTENT_ROUTING.md) |
+| [三轮证据 Wiki](http://127.0.0.1:5173/app/?state=wiki) | 找到「归档规则」，看同一来源关联的两种保留期说法。再查导出超时，沿着三轮判定回看各自引文。 | [只读索引、权限和来源反向链接](docs/EVIDENCE_WIKI.md) |
+
+![证据 Wiki 将三轮研究里的结论与来源放在一起，保留各轮引文。](docs/images/evidence-wiki.png)
+
+### 需要查新资料，还是继续对话？
+
+在真实工作台选择「先聊一轮」，可查看分流依据。默认使用规则，也可在服务端启用本机 Qwen3.5-4B LoRA 或 TypeSafe Jev，逐次选择。模型只给建议，点「带入研究表单」后还需确认检索范围和执行。直接提交研究仍保留原来的路径。
+
+在 **40 条独立合成问题** 上，规则答对 20 条，规则与本机模型结合答对 32 条，调用分类模型 19 次。若每条都用 LoRA 二选一，答对 38 条。混合策略额外漏掉了 6 条需要补查的请求，原因是历史和否定规则提前返回。可以在回放里逐条查证。
+
+另有 60 条留出测试，在同一 MLX 4bit 基座上加载 LoRA 后，正确数从 44 提高到 58，交叉熵从 0.433 升到 0.451。少数误判的分数非常极端。这些数字衡量合成短句的分流表现，无法代表真实用户的研究成功率。[训练方法与错例](tools/intent/mlx/README.md) · [逐条预测](tools/intent/mlx/test-predictions.jsonl) · [Ollama 4B、9B 对照](docs/INTENT_ROUTING.md#已安装的-ollama-模型)
+
+<details>
+<summary>展开查看意图回放截图</summary>
+
+![意图分流回放展示每条样例走过的分支和预期分类。](docs/images/intent-replay.png)
+
+</details>
+
 ## 用自己的资料研究
 
 | 想做的事 | 从哪里开始 |
 | --- | --- |
 | 比较两次真实研究 | 按[本机服务指南](scripts/LOCAL_SERVICES.md)配置 Java、Python、PostgreSQL、RAGFlow 和模型凭证。选择「自主研究（候选）」，完成后保存进度。在「研究档案」中载入同一项目继续研究，再点「对比两轮研究」。 |
+| 从来源反查结论 | 在「研究档案」打开「项目证据 Wiki」，选择同一项目 2 至 8 轮已封存的自主研究。支持搜索标题与引文，按来源查看关联记录。 |
+| 在对话中试用分流 | 按[分类服务说明](docs/INTENT_ROUTING.md)选择提供方。轻量对话会保存记录，回答和摘要可由外部模型生成。仅做离线演示时请使用上方示例链接。 |
 | 使用已启动的后端 | 在 `frontend/` 执行 `DEEPRESEARCH_API_PROXY=http://127.0.0.1:8080 npm run dev`，打开 [真实工作台](http://127.0.0.1:5173/app/)，连接用户身份。React 独立构建。 |
 | 复现固定编排和检索 | 见 [LangGraph、RAGFlow 与 Dify 指南](docs/WORKFLOW_GUIDE.md)。固定编排的报告可核对引用。跨轮比较需要自主研究的证据视图。 |
 | 了解对话记忆和代码实验 | 见[运行机制](docs/RESEARCH_RUNTIME.md)。对话、个人偏好和项目实验各有 API 与启用条件。真实代码工作区需由服务端预先注册。 |
@@ -45,7 +71,9 @@ npm run dev
 
 ```mermaid
 flowchart LR
-    U["React 工作台"] --> J["Java · 身份与任务"]
+    U["React 工作台"] -->|先聊一轮| C["规则 / 可选意图模型"]
+    C -->|建议补查，用户确认| J["Java · 身份与任务"]
+    U -->|直接提交| J
     J --> P["Python · 规划与核查"]
     M["历史进度与纠正"] -->|提供线索| P
     P -->|受限工具调用| T["检索 / 原文 / 受控实验"]
@@ -53,17 +81,20 @@ flowchart LR
     E --> V["Java · 核对证据与发布条件"]
     V --> R["封存报告与判定"]
     R -->|两次只读查询| D["按范围与原文对比"]
+    R -->|选择 2 至 8 轮| W["证据 Wiki · 结论与来源互查"]
 ```
 
 - **续研**会重新检查身份和来源可用性。旧进度能指出上次没查清什么，不能单独证明本轮结论。
 - **核验**保留支持、反驳、争议和证据不足四类判定。被排除的材料与已采纳材料分别展示。任务预算耗尽时，草稿仍与正式报告分开。
 - **对比**使用服务端生成的项目范围标识和逐字相同的结论原文。重复匹配、单侧记录和改写都不会计为判定改变。任一轮证据不完整时停止比较。
+- **知识更新**保留 RAG 检索原文的路径。Wiki 从所选封存报告按需构建，记录当时的判断，只能作为下一轮的线索。一个来源关联多条结论时，可以顺着反向链接找到复查范围。
 - **恢复**依赖持久任务、检查点、租约与写入校验。页面通过 SSE 游标续传，重连无需再次提交研究。
 
 ## 代码与验证
 
 | 模块 | 阅读入口 |
 | --- | --- |
+| 意图与模型 | [Java 分流器](src/main/java/com/deepresearch/workflow/ConversationRouter.java) · [本机训练与服务](tools/intent/mlx/) · [策略回归](src/test/java/com/deepresearch/workflow/RouteAuditTest.java) |
 | 论断与证据 | [Java 证据视图](src/main/java/com/deepresearch/evidence/publicview/) · [跨轮匹配与差异计算](frontend/src/domain/researchDiff.ts) · [对比界面](frontend/src/features/diff/) |
 | 研究与工具 | [自主研究循环](workflow-service/src/deepresearch_workflow/agent_runtime.py) · [固定编排](workflow-service/README.md) · [Java 工具与 MCP](src/main/java/com/deepresearch/mcp/) |
 | 检索与评测 | [项目知识包](docs/kb-project/) · [RAGFlow](integrations/ragflow/) · [精排服务](reranker-service/) · [历史评测口径](docs/evaluation/AGENT_EVALUATION_REPORT.md) |
@@ -76,12 +107,22 @@ npm --prefix frontend ci
 npm --prefix frontend test
 npm --prefix frontend run build
 make showcase-check
+# 使用仓库里的公开记录复算，不下载模型
+python3 tools/intent/mlx/verify.py
+python3 tools/intent/mlx/audit_models.py
+python3 tools/intent/ollama_baseline.py
 mvn test
 (cd workflow-service && uv sync --locked --extra test)
 workflow-service/.venv/bin/python -m pytest workflow-service/tests -m 'not integration'
 # Docker 可用时运行数据库、检索及跨服务集成测试
 AGENT_PYTHON="$PWD/workflow-service/.venv/bin/python" mvn -Pintegration verify
 ```
+
+## 设计取舍与演示路线
+
+- [十分钟走读](docs/WALKTHROUGH.md)从一次错误分流开始，接着检查一条结论为什么改变，最后用幂等重放验证后端行为。
+- [社区讨论与五个开源参考](docs/research/AGENT_LANDSCAPE.md)说明为什么历史索引用 Wiki、当前事实仍查原文，以及何时需要时序图。
+- [国内岗位样本](docs/research/AGENT_HIRING.md)将 9 个职位的工程要求对应到可演示的功能、测试和仍待验证的假设。
 
 ## 使用边界
 
