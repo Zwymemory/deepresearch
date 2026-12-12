@@ -14,14 +14,7 @@ public class IntentProbe {
         boolean paid = remaining || args.length == 1 && "--jev-three".equals(args[0]);
         if (!paid && !(args.length == 1 && "--mlx".equals(args[0])))
             throw new IllegalArgumentException("Choose --mlx or --jev-three (three metered requests)");
-        String key = "";
-        if (paid) {
-            Path file = Path.of(System.getProperty("user.home"), ".config", "deepresearch", "jev.key");
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file)>1025 ||
-                    !PosixFilePermissions.toString(Files.getPosixFilePermissions(file)).equals("rw-------"))
-                throw new IllegalArgumentException("Expected a private key file with mode 0600");
-            key = Files.readString(file).strip();
-        }
+        String key = paid ? privateKey() : "";
         var provider = paid ? "jev" : "mlx";
         var scorer = new IntentScorer(provider, key, "jev-latest", paid ? 15000 : 3000);
         // Hardcoded public fixtures only. Never read user turns or run the answering service.
@@ -34,5 +27,13 @@ public class IntentProbe {
             System.out.println(canonical(object("case", ++i, "provider", provider, "score", score)));
             if (!"ok".equals(score.state())) System.exit(1);
         }
+    }
+
+    static String privateKey() throws Exception {
+        Path file = Path.of(System.getProperty("user.home"), ".config", "deepresearch", "jev.key");
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file)>1025 ||
+                !PosixFilePermissions.toString(Files.getPosixFilePermissions(file)).equals("rw-------"))
+            throw new IllegalArgumentException("Expected a private key file with mode 0600");
+        return Files.readString(file).strip();
     }
 }
