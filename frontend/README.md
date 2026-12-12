@@ -28,7 +28,7 @@ DEEPRESEARCH_API_PROXY=http://127.0.0.1:8080 npm run dev   # 本机 Java 服务
 
 ## 意图回放和证据 Wiki
 
-- [意图分流](http://127.0.0.1:5173/app/?state=intent)只读本地合成记录。真实首页「先聊一轮」可发送对话，单轮选择分类服务。回答与分类的外发边界见[分流说明](../docs/INTENT_ROUTING.md)。
+- [意图分流](http://127.0.0.1:5173/app/?state=intent)只读本地合成记录，支持[原 40 条、盲测 72 条与独立确认 80 条](../docs/INTENT_COMPARISON.md)的逐题比较。真实首页「先聊一轮」可发送对话，单轮选择分类服务。回答与分类的外发边界见[分流说明](../docs/INTENT_ROUTING.md)。
 - [证据 Wiki](http://127.0.0.1:5173/app/?state=wiki)按来源反查三轮合成记录。真实模式从项目档案中选择 2 至 8 轮，整组验证来源、顺序和反向链接，详见[接口说明](../docs/EVIDENCE_WIKI.md)。
 
 ## 结构

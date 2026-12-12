@@ -6,7 +6,7 @@
 
 在[意图回放](http://127.0.0.1:5173/app/?state=intent)勾选「只看错例」，选 003。用户说不用旧手册，接着明确要求核对承运商官网。先让听众猜系统会走向哪里，再指出保护规则看到了前半句，整条消息跳过了模型。
 
-进一步追问“为什么不把每条消息都交给模型”。在独立的 40 条合成问题中，全量模型判断正确 38 条，混合方案正确 32 条，分类模型只看了 19 条。跳过模型会漏判，而全量送到托管服务又会扩大外发范围。两种方案都应把查证建议与执行许可分开。看[模型、规则与代价](INTENT_ROUTING.md)，再对照 001 的误报和 038 的模型漏判。
+进一步追问“为什么不把每条消息都交给模型”。在独立的 40 条合成问题中，全量模型判断正确 38 条，原混合方案正确 32 条，分类模型只看了 19 条。再勾「只看复核」，检查六条改判。在「独立确认」里对比 58 和 63 两个结果，解释为什么多调用了 29 次模型。[两批新题与 Jev 对照](INTENT_COMPARISON.md)记录了各次选择的代价。跳过模型会漏判，而全量送到托管服务又会扩大外发范围。两种方案都应把查证建议与执行许可分开。看[模型、规则与代价](INTENT_ROUTING.md)，再对照 001 的误报和 038 的模型漏判。
 
 ## 2–5 分钟，复盘同一条结论
 
@@ -30,7 +30,8 @@
 # 只复算公开样例和回放策略
 python3 tools/intent/mlx/verify.py
 python3 tools/intent/mlx/audit_models.py
-mvn -Dtest=RouteAuditTest test
+python3 tools/intent/compare_metrics.py
+mvn -Dtest=RouteAuditTest,RouteComparisonTest test
 
 # 有 Docker 时，启动独立 PostgreSQL 验证身份、幂等和项目隔离
 mvn -Pintegration -Dtest=ConversationRouterTest,ProjectWikiServiceTest -Dit.test=ConversationIT,EvidenceViewHttpIT verify

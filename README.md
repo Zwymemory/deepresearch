@@ -7,7 +7,7 @@
 
 DeepResearch 是一个可续研的开源研究工作台。它保存每条结论、适用条件、判定和当时的证据快照。读者可以比较两轮报告，也可以从一份被修订的材料反查哪些结论值得重审。
 
-[一分钟演示](#一分钟演示) · [两轮对比](docs/RESEARCH_DIFF.md) · [证据 Wiki](docs/EVIDENCE_WIKI.md) · [意图分流与实测](docs/INTENT_ROUTING.md) · [服务部署](scripts/LOCAL_SERVICES.md)
+[一分钟演示](#一分钟演示) · [两轮对比](docs/RESEARCH_DIFF.md) · [证据 Wiki](docs/EVIDENCE_WIKI.md) · [分流对照实验](docs/INTENT_COMPARISON.md) · [服务部署](scripts/LOCAL_SERVICES.md)
 
 ![两轮研究对比。A 轮依据初版手册支持自动重试，B 轮依据修订版和一次超时实验反驳同一结论。画面使用合成数据。](docs/images/research-diff.png)
 
@@ -34,7 +34,7 @@ npm run dev
 
 | 本机演示 | 试着做一次 | 实现原理 |
 | --- | --- | --- |
-| [意图分流回放](http://127.0.0.1:5173/app/?state=intent) | 勾选「只看错例」，选 003。用户不想翻旧手册，却要查官网。模型判断需要补查，为什么系统没听到后半句？ | [Java 规则和 Qwen LoRA 的对照实验](docs/INTENT_ROUTING.md) |
+| [意图分流回放](http://127.0.0.1:5173/app/?state=intent) | 勾选「只看错例」，选 003。用户不想翻旧手册，却要查官网。原规则跳过模型。看看复核后，为什么同一句话能转回研究？ | [六条漏判和两批新题](docs/INTENT_COMPARISON.md) |
 | [三轮证据 Wiki](http://127.0.0.1:5173/app/?state=wiki) | 找到「归档规则」，看同一来源关联的两种保留期说法。再查导出超时，沿着三轮判定回看各自引文。 | [只读索引、权限和来源反向链接](docs/EVIDENCE_WIKI.md) |
 
 ![证据 Wiki 将三轮研究里的结论与来源放在一起，保留各轮引文。](docs/images/evidence-wiki.png)
@@ -43,7 +43,15 @@ npm run dev
 
 在真实工作台选择「先聊一轮」，可查看分流依据。默认使用规则，也可在服务端启用本机 Qwen3.5-4B LoRA 或 TypeSafe Jev，逐次选择。模型只给建议，点「带入研究表单」后还需确认检索范围和执行。直接提交研究仍保留原来的路径。
 
-在 **40 条独立合成问题** 上，规则答对 20 条，规则与本机模型结合答对 32 条，调用分类模型 19 次。若每条都用 LoRA 二选一，答对 38 条。混合策略额外漏掉了 6 条需要补查的请求，原因是历史和否定规则提前返回。可以在回放里逐条查证。
+**原来有 6 条请求被规则提前拦下。** 例如“不要查公开课平台，改查学习中心知识库”，前半句排除了一个来源，后半句明确指定了另一个。现在先分句，再将可能需要新证据的完整请求交给已选定的分类模型复核。用户仍需确认执行。
+
+| 合成问题 | 原规则 + Qwen | 严格复核 | 本机扩展复核 | 全量 Qwen 同阈值 |
+| --- | ---: | ---: | ---: | ---: |
+| 40 条旧题，复盘错误 | 32 | 38 | 38 | 38 |
+| 72 条新题，检验严格复核 | 55 | 59 | 65 | 65 |
+| 80 条独立确认题，检验扩展复核 | 58 | 60 | 63 | 63 |
+
+表中为正确条数，澄清不算正确。扩展方案在看到 72 条结果后设计。在另 80 条确认题上，漏判从 19 降至 13，澄清从 3 增至 4，分类调用从 46 增至 75，误报均为 0。[完整对照报告](docs/INTENT_COMPARISON.md)包含逐条原因、评测边界和 TypeSafe Jev 的 78 次实测汇总。Jev 只按明确选择调用，本机分流不会自动外发给 Jev。
 
 另有 60 条留出测试，在同一 MLX 4bit 基座上加载 LoRA 后，正确数从 44 提高到 58，交叉熵从 0.433 升到 0.451。少数误判的分数非常极端。这些数字衡量合成短句的分流表现，无法代表真实用户的研究成功率。[训练方法与错例](tools/intent/mlx/README.md) · [逐条预测](tools/intent/mlx/test-predictions.jsonl) · [Ollama 4B、9B 对照](docs/INTENT_ROUTING.md#已安装的-ollama-模型)
 
@@ -111,6 +119,7 @@ make showcase-check
 python3 tools/intent/mlx/verify.py
 python3 tools/intent/mlx/audit_models.py
 python3 tools/intent/ollama_baseline.py
+python3 tools/intent/compare_metrics.py
 mvn test
 (cd workflow-service && uv sync --locked --extra test)
 workflow-service/.venv/bin/python -m pytest workflow-service/tests -m 'not integration'
