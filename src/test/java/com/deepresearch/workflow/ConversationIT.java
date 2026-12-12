@@ -537,16 +537,36 @@ class ConversationIT {
     @Test
     @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="intent.liveMlx", matches="true")
     void loopbackClassifierHandoffIsIdempotentOverHttp() throws Exception {
+        // This opt-in check measures a warm service. Cold loading gets a separate
+        // bounded probe with unrelated synthetic text, never a retry of the turn.
+        var warmup = new IntentScorer("mlx", "", "", 15000).score("把这一行表格改成一句话");
+        assertThat(warmup.state()).as("loopback readiness after %d ms", warmup.elapsedMs()).isEqualTo("ok");
         var client = new IntentScorer("mlx", "", "", 5000);
         String who = owner(), id = key(), question = "核对刚刚公布的票务调整";
         when(intent.provider()).thenReturn(client.provider());
         when(intent.score(question)).thenAnswer(ignored -> client.score(question));
         var body = object("message", question, "intentProvider", "mlx");
         var first = ok(turn(who, id, body));
+        assertThat(first.at("/context/routing/score/state").asText()).isEqualTo("ok");
         assertThat(first.at("/context/routing/score/model").asText()).isEqualTo("qwen3.5-4b-lora");
         assertThat(first.path("status").asText()).isEqualTo("research_required");
         assertThat(ok(turn(who, id, body))).isEqualTo(first);
         verify(intent, times(1)).score(question);
+        verifyNoInteractions(model);
+    }
+
+    @Test void timeoutDuringReviewAsksForScopeWithoutRetryOrAutomaticFallback() throws Exception {
+        String who = owner(), id = key(), message = "不要直接报名。下周的班还有名额吗？";
+        var body = object("message", message, "intentProvider", "mlx");
+        when(intent.provider()).thenReturn("mlx");
+        when(intent.score(message)).thenReturn(new IntentScorer.Score("timeout", null, null, null, null, 3000));
+        var first = ok(turn(who, id, body));
+        assertThat(first.at("/context/routing/score/state").asText()).isEqualTo("timeout");
+        assertThat(first.at("/context/routing/reviewedRule").asText()).isEqualTo("protected_text");
+        assertThat(first.path("status").asText()).isEqualTo("clarification_required");
+        assertThat(first.at("/usage/modelCalls").asInt()).isZero();
+        assertThat(ok(turn(who, id, body))).isEqualTo(first);
+        verify(intent, times(1)).score(message);
         verifyNoInteractions(model);
     }
 
